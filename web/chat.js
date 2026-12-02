@@ -24,6 +24,20 @@ const clock = time => time ? new Date(time * 1000).toLocaleTimeString([], {hour:
 const lastLines = (text, n) => text.replace(/\n+$/, "").split("\n").slice(-n).join("\n");
 const json = value => typeof value === "string" ? value : JSON.stringify(value, null, 2);
 
+// Fill a tool's call row: its glyph, then the row, then what the call
+// came to, kept visible when the row is cut short.  `base` is the row as
+// it started; a finished row that extends it carries the outcome.
+function fillRow(node, text, base) {
+  const space = text.indexOf(" ");
+  const glyph = space > 0 && space <= 2 ? text.slice(0, space) : "";
+  const cut = base && text.length > base.length && text.startsWith(base) ? base.length : text.length;
+  node.replaceChildren(
+    ...(glyph ? [el("span", "glyph", glyph), " "] : []),
+    el("span", "what", text.slice(glyph ? space + 1 : 0, cut)));
+  if (cut < text.length) node.append(el("span", "outcome", text.slice(cut)));
+  return node;
+}
+
 // A line whose full text a tap shows and hides.
 function expandable(entry, full) {
   if (!full) return entry;
@@ -32,7 +46,9 @@ function expandable(entry, full) {
     if (event.target.closest("a") || getSelection().toString()) return;
     const open = entry.querySelector(":scope > .full");
     if (open) { open.remove(); return; }
-    entry.append(el("pre", "full", full));
+    const shown = typeof full === "string" ? el("pre", "full", full) : full();
+    shown.classList.add("full");
+    entry.append(shown);
   });
   return entry;
 }
@@ -131,8 +147,15 @@ export class Chat {
     const head = el("div", "head");
     head.append(el("span", "from", `${G.from} ${from}`));
     if (state) head.append(el("span", "state", ` · ${state}`));
-    entry.append(head, el("div", "quote", text.trim()));
-    this.put(expandable(entry, text.trim()), event);
+    const body = text.trim();
+    const quote = el("div", "quote markdown");
+    quote.append(renderMarkdown(body));
+    entry.append(head, quote);
+    this.put(expandable(entry, body && (() => {
+      const full = el("div", "markdown");
+      full.append(renderMarkdown(body));
+      return full;
+    })), event);
   }
 
   streamText(event, kind) {
@@ -180,8 +203,8 @@ export class Chat {
   toolStarted(event) {
     this.closeStream();
     const row = toolRow(event.name, event.input);
-    const entry = el("div", "entry tool");
-    const rowNode = el("div", "call-row", row);
+    const entry = el("div", "entry tool running");
+    const rowNode = fillRow(el("div", "call-row"), row);
     const under = el("div", "under");
     entry.append(rowNode, under);
     rowNode.addEventListener("click", () => toggleDetails(entry, call));
@@ -198,12 +221,12 @@ export class Chat {
     if (call.live) { call.live.remove(); call.live = null; }
     if (event.state === "failed") {
       call.entry.classList.add("failed");
-      call.rowNode.textContent = toolRow(call.name, call.input);
+      fillRow(call.rowNode, toolRow(call.name, call.input));
       const why = String(call.output).replace(/<\/?tool_use_error>/g, "").trim();
       call.entry.insertBefore(el("pre", "output", `${G.output} ${lastLines(why, OUTPUT_LINES)}`), call.under);
     } else {
       const ended = toolEnded(call.name, call.input, call.row, call.output, event.state);
-      if (ended) call.rowNode.textContent = ended;
+      if (ended) fillRow(call.rowNode, ended, call.row);
     }
   }
 
@@ -211,8 +234,9 @@ export class Chat {
     this.closeStream();
     const failed = event.state === "failed";
     const entry = el("div", `entry tool${failed ? " failed" : ""}`);
-    const rowNode = el("div", "call-row", failed ? `${event.name} failed`
-      : toolEnded(event.name, event.input, "", event.output, event.state) || `${G.tool} ${event.name} ended`);
+    const row = toolRow(event.name, event.input);
+    const rowNode = fillRow(el("div", "call-row"), failed ? `${G.denied} ${event.name} failed`
+      : toolEnded(event.name, event.input, row, event.output, event.state) || `${G.tool} ${event.name} ended`, row);
     entry.append(rowNode);
     const call = {name: event.name, input: event.input, output: event.output};
     rowNode.addEventListener("click", () => toggleDetails(entry, call));
@@ -286,7 +310,8 @@ export class Chat {
     const reason = event.reason || (event.error && event.text);
     if (reason) this.put(el("div", "entry error", `${G.denied} ${reason}`), event);
     const parts = [event.interrupted && "interrupted", event.duration != null && `${Math.round(event.duration)}s`, clock(event.time)].filter(Boolean);
-    const entry = el("div", "entry turn", `${G.turnEnd} ${parts.join(" · ")}`);
+    const entry = el("div", "entry turn");
+    entry.append(el("span", "glyph", G.turnEnd), ` ${parts.join(" · ")}`);
     if (event.cost != null) entry.title = `This turn cost $${event.cost.toFixed(2)}.`;
     this.put(entry, event);
     this.endRound();

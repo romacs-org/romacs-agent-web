@@ -109,21 +109,23 @@ function rowNode(row, depth, kids) {
   node.style.setProperty("--depth", depth);
   if (open && open.id === row.id) node.setAttribute("aria-current", "true");
   if (kindOf(row) === "idle") node.classList.add("quiet");
-  const toggle = el("button", "twist", kids ? (expanded.has(row.id) ? "▾" : "▸") : "");
-  toggle.type = "button";
-  if (kids) {
-    toggle.setAttribute("aria-label", `${expanded.has(row.id) ? "Hide" : "Show"} ${kids} threads`);
-    toggle.onclick = event => {
-      event.stopPropagation();
-      if (expanded.has(row.id)) expanded.delete(row.id); else expanded.add(row.id);
-      drawList();
-    };
-  } else toggle.disabled = true;
   const title = el("span", "row-title", row.title || "Untitled session");
   const meta = el("span", "row-time", ago(row.last_time));
   node.title = `${row.title || "Untitled session"} · ${stateOf(row)[0]}`;
-  node.append(toggle, dot(row), title);
-  if (kids) node.append(el("span", "count", `⑂ ${kids}`));
+  node.append(dot(row), title);
+  if (kids) {
+    const shown = expanded.has(row.id);
+    const toggle = el("button", "count", `${shown ? "▾" : "▸"} ⑂ ${kids}`);
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(shown));
+    toggle.setAttribute("aria-label", `${shown ? "Hide" : "Show"} ${kids} threads`);
+    toggle.onclick = event => {
+      event.stopPropagation();
+      if (shown) expanded.delete(row.id); else expanded.add(row.id);
+      drawList();
+    };
+    node.append(toggle);
+  }
   node.append(meta);
   node.onclick = () => follow(row.id);
   return node;
