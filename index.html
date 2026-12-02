@@ -1,1 +1,68 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf" content="CSRF_VALUE"><title>Romacs · Sessions</title><link rel="stylesheet" href="/style.css"><main><header>ROMACS</header><section id="list"><h1>Sessions</h1><button type="button" id="new">New session</button><form id="search"><input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search sessions"><button>Search</button></form><div id="rows"></div><nav><button id="prev">Previous</button><button id="next">Next</button></nav></section><section id="thread" hidden><nav class="thread-nav"><button id="back">← Sessions</button><button id="refresh">Refresh</button></nav><h1 id="title"></h1><p id="meta"></p><p>Persisted messages and completed replies. Live output appears after Romacs saves it.</p><button id="older" hidden>Load older</button><div id="events"></div><form id="composer"><label for="message">Message</label><textarea id="message" required rows="2" maxlength="12000"></textarea><div><button id="send">Send message</button></div></form></section><p role="status" id="notice"></p></main><script src="/app.js"></script></html>
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="csrf" content="CSRF_VALUE">
+<title>Romacs</title>
+<link rel="stylesheet" href="/style.css">
+<body data-view="list">
+<svg hidden>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 20h9M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+</svg>
+
+<aside id="list" class="sidebar">
+  <header class="sidebar-head">
+    <span class="brand"><span class="mark">R</span>Romacs</span>
+    <button type="button" id="new" class="icon" aria-label="New session" title="New session"><svg><use href="#i-new"/></svg></button>
+  </header>
+  <form id="search" class="search">
+    <svg><use href="#i-search"/></svg>
+    <input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search sessions" enterkeyhint="search">
+  </form>
+  <h2 class="label">Sessions</h2>
+  <nav id="rows" aria-label="Sessions"></nav>
+  <footer class="pager">
+    <button id="prev" class="icon" aria-label="Previous page"><svg><use href="#i-left"/></svg></button>
+    <button id="next" class="icon" aria-label="Next page"><svg><use href="#i-right"/></svg></button>
+  </footer>
+</aside>
+
+<main id="thread">
+  <header class="bar">
+    <button id="back" class="icon" aria-label="Back to sessions"><svg><use href="#i-back"/></svg></button>
+    <div class="heading">
+      <h1 id="title"></h1>
+      <p id="meta"></p>
+    </div>
+    <button id="refresh" class="icon" aria-label="Refresh" title="Refresh"><svg><use href="#i-refresh"/></svg></button>
+  </header>
+  <div class="column">
+    <p class="caption">Persisted messages and completed replies. Live output appears after Romacs saves it.</p>
+    <button id="older" class="btn pill" hidden>Load older</button>
+    <div id="events"></div>
+  </div>
+  <form id="composer">
+    <div class="composer-card">
+      <textarea id="message" required rows="1" maxlength="12000" aria-label="Message" placeholder="Message Romacs…" enterkeyhint="enter"></textarea>
+      <button id="send" class="send" aria-label="Send message (Ctrl+Enter)" title="Send (Ctrl+Enter)"><svg><use href="#i-up"/></svg></button>
+    </div>
+  </form>
+</main>
+
+<section class="empty-main">
+  <span class="mark big">R</span>
+  <p>Select a session, or start a new one.</p>
+</section>
+
+<p role="status" id="notice"></p>
+<script src="/app.js"></script>
+</body>
+</html>

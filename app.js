@@ -1,7 +1,43 @@
 "use strict";
 const el = id => document.getElementById(id);
-const stamp = t => t ? new Date(t * 1000).toISOString().replace("T"," ").replace(/\.\d+Z$/, " UTC") : "Time unavailable";
-let offset = 0, query = "", current = "", revision = 0, busy = false, submission = null, before = null, expanded = false;
+const PAGE = 40;
+let offset = 0, query = "", current = "", listVersion = 0, threadVersion = 0;
+let busy = false, submission = null, before = null, expanded = false, createRequestId;
+
+/* Formatting */
+const stamp = t => t ? new Date(t * 1000).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"}) : "Time unavailable";
+function ago(t) {
+  if (!t) return "";
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 60) return "now";
+  if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h";
+  if (s < 7 * 86400) return Math.floor(s / 86400) + "d";
+  return new Date(t * 1000).toLocaleDateString([], {month:"short", day:"numeric"});
+}
+const stateOf = (state, live) => live ? state : "history";
+
+/* DOM */
+function node(tag, text, className) {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  if (className) item.className = className;
+  return item;
+}
+function dot(state) {
+  const item = node("span", "", "dot");
+  item.dataset.state = state;
+  return item;
+}
+function setView(view) {
+  document.body.dataset.view = view;
+}
+function markActive() {
+  for (const row of el("rows").children) {
+    if (row.dataset.id === current) row.setAttribute("aria-current", "true");
+    else row.removeAttribute("aria-current");
+  }
+}
 
 async function request(path, data) {
   const response = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json",
@@ -9,53 +45,66 @@ async function request(path, data) {
   if (!response.ok) throw Error("Request unconfirmed (" + response.status + "). Refresh before retrying.");
   return response.json();
 }
-function node(tag, text) {
-  const item = document.createElement(tag);
-  item.textContent = text;
-  return item;
-}
-async function showList() {
-  const version = ++revision;
-  current = "";
-  el("thread").hidden = true;
-  el("list").hidden = false;
-  el("notice").textContent = "Loading…";
-  const data = await request("/list",{query,offset});
-  if (version !== revision) return;
-  el("rows").replaceChildren();
-  for (const [id,title,state,t,parent,live] of data.rows) {
-    const link = node("button",title || "Untitled session");
-    link.className = "row";
-    link.append(node("small",[live ? state : "History",parent ? "Delegated" : "Root",stamp(t)].join(" · ")));
-    link.onclick = run(() => openThread(id));
-    el("rows").append(link);
-  }
+
+/* Session list */
+async function loadList() {
+  const version = ++listVersion;
+  const data = await request("/list", {query, offset});
+  if (version !== listVersion) return;
+  const rows = data.rows.map(([id, title, state, t, parent, live]) => {
+    const row = node("button", "", "row");
+    row.type = "button";
+    row.dataset.id = id;
+    const when = node("time", ago(t), "row-time");
+    if (t) when.title = stamp(t);
+    const name = node("span", title || "Untitled session", "row-title");
+    row.title = (title || "Untitled session") + " · " + stateOf(state, live);
+    row.append(dot(stateOf(state, live)), name);
+    if (parent) row.append(node("span", "sub", "tag"));
+    row.append(when);
+    row.onclick = run(() => openThread(id));
+    return row;
+  });
+  if (!rows.length) rows.push(node("p", "No matching sessions.", "empty"));
+  el("rows").replaceChildren(...rows);
+  markActive();
   el("prev").disabled = offset === 0;
   el("next").disabled = !data.more;
-  el("notice").textContent = data.rows.length ? "" : "No matching sessions.";
 }
+async function showList() {
+  threadVersion++;
+  current = "";
+  setView("list");
+  markActive();
+  scrollTo(0, 0);
+  await loadList();
+}
+
+/* Thread */
 async function openThread(id, older = false) {
   const previousHeight = document.documentElement.scrollHeight;
   const previousPosition = scrollY;
   const fresh = current !== id;
   const follow = fresh || previousHeight - scrollY - innerHeight < 100;
-  const version = ++revision;
-  const data = await request("/detail",{id,before:older ? before : null});
-  if (version !== revision) return;
+  const version = ++threadVersion;
+  const data = await request("/detail", {id, before:older ? before : null});
+  if (version !== threadVersion) return;
   if (current !== id) el("message").value = "";
   current = id;
-  el("list").hidden = true;
-  el("thread").hidden = false;
-  el("title").textContent = data.row[1] || "Untitled session";
-  el("meta").textContent = [data.row[2],stamp(data.row[3]),data.live ? "In Romacs" : "History"].join(" · ");
-  const incoming = document.createDocumentFragment();
+  setView("thread");
+  markActive();
+  const [, title, state, t] = data.row;
+  el("title").textContent = title || "Untitled session";
+  el("meta").replaceChildren(dot(stateOf(state, data.live)),
+    node("span", stateOf(state, data.live)), node("span", "·", "sep"), node("span", ago(t) ? ago(t) + " ago" : ""));
   if (fresh) expanded = false;
   if (older) expanded = true;
   before = data.older;
   el("older").hidden = before === null;
-  for (const [role,t,text] of data.events) {
-    const item = node("article","");
-    item.append(node("small",(role === "input" ? "User" : "Agent") + " · " + stamp(t)),node("p",text));
+  const incoming = document.createDocumentFragment();
+  for (const [role, time, text] of data.events) {
+    const item = node("article", "", role === "input" ? "msg user" : "msg agent");
+    item.append(node("p", text), node("time", stamp(time)));
     incoming.append(item);
   }
   if (older) {
@@ -63,13 +112,15 @@ async function openThread(id, older = false) {
     scrollTo(0, previousPosition + document.documentElement.scrollHeight - previousHeight);
   } else {
     expanded = false;
-    if (!data.events.length) incoming.append(node("p","No recent conversation text."));
+    if (!data.events.length) incoming.append(node("p", "No recent conversation text.", "empty"));
     el("events").replaceChildren(incoming);
     if (follow) scrollTo(0, document.documentElement.scrollHeight);
   }
   el("composer").hidden = !data.canSend;
   el("notice").textContent = "";
 }
+
+/* Actions */
 function run(fn) {
   return async event => {
     event?.preventDefault();
@@ -93,32 +144,16 @@ async function submit() {
     try { await openThread(current); }
     catch { status += " Thread refresh failed."; }
     el("notice").textContent = status;
+    loadList().catch(() => {});
   } finally {
     busy = false;
     el("send").disabled = false;
   }
 }
-el("search").onsubmit = run(() => {query=el("query").value;offset=0;return showList();});
-el("prev").onclick = run(() => {offset=Math.max(0,offset-40);return showList();});
-el("next").onclick = run(() => {offset+=40;return showList();});
-el("back").onclick = run(showList);
-el("refresh").onclick = run(() => openThread(current));
-el("composer").onsubmit = run(submit);
-run(showList)();
-
-el("older").onclick = run(() => openThread(current,true));
-setInterval(() => {
-  if (!busy && current && !expanded && !document.hidden &&
-      document.documentElement.scrollHeight - scrollY - innerHeight < 100) {
-    openThread(current).catch(() => {});
-  }
-}, 12000);
-
-let createRequestId;
-el("new").onclick = run(async () => {
+async function createSession() {
   if (!window.confirm("Start a Romacs session in your home directory with the default provider?")) return;
   busy = true;
-  revision++;
+  threadVersion++;
   el("new").disabled = true;
   createRequestId ??= crypto.randomUUID();
   try {
@@ -127,6 +162,7 @@ el("new").onclick = run(async () => {
     query = "";
     offset = 0;
     el("query").value = "";
+    loadList().catch(() => {});
     try {
       await openThread(session.id);
     } catch {
@@ -139,4 +175,26 @@ el("new").onclick = run(async () => {
     el("new").disabled = false;
     busy = false;
   }
-});
+}
+
+el("search").onsubmit = run(() => { query = el("query").value; offset = 0; return loadList(); });
+el("prev").onclick = run(() => { offset = Math.max(0, offset - PAGE); return loadList(); });
+el("next").onclick = run(() => { offset += PAGE; return loadList(); });
+el("back").onclick = run(showList);
+el("refresh").onclick = run(() => openThread(current));
+el("older").onclick = run(() => openThread(current, true));
+el("composer").onsubmit = run(submit);
+el("new").onclick = run(createSession);
+el("message").onkeydown = event => {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) el("composer").requestSubmit();
+};
+
+setInterval(() => {
+  if (busy || document.hidden) return;
+  loadList().catch(() => {});
+  if (current && !expanded && document.documentElement.scrollHeight - scrollY - innerHeight < 100) {
+    openThread(current).catch(() => {});
+  }
+}, 12000);
+
+run(showList)();
