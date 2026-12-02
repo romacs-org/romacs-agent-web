@@ -121,17 +121,23 @@ async function openThread(id, older = false) {
     scrollTo(0, previousPosition + document.documentElement.scrollHeight - previousHeight);
   } else {
     expanded = false;
-    for (const item of pending.get(id) || []) {
-      const bubble = node("article", "", "msg user pending");
-      bubble.append(node("p", item.text), node("time", "Sent · appears here once Romacs saves the turn"));
-      incoming.append(bubble);
-    }
-    if (!incoming.childNodes.length) incoming.append(node("p", "No recent conversation text.", "empty"));
+    if (!incoming.childNodes.length && !pending.has(id)) incoming.append(node("p", "No recent conversation text.", "empty"));
     el("events").replaceChildren(incoming);
+    renderPending();
     if (follow) scrollTo(0, document.documentElement.scrollHeight);
   }
   el("composer").hidden = !data.canSend;
   el("notice").textContent = "";
+}
+
+/* Pending bubbles always sit after the persisted events of the open thread. */
+function renderPending() {
+  for (const bubble of el("events").querySelectorAll(".pending")) bubble.remove();
+  for (const item of pending.get(current) || []) {
+    const bubble = node("article", "", "msg user pending");
+    bubble.append(node("p", item.text), node("time", item.sent ? "Sent · appears here once Romacs saves the turn" : "Sending…"));
+    el("events").append(bubble);
+  }
 }
 
 /* Actions */
@@ -148,22 +154,30 @@ async function submit() {
   if (!submission || submission.id !== current || submission.message !== message) {
     submission = {id:current, message, requestId:crypto.randomUUID()};
   }
+  const id = current, item = {text:message, after:newest, sent:false};
+  pending.set(id, [...(pending.get(id) || []), item]);
+  el("message").value = "";
+  el("events").querySelector(":scope > .empty")?.remove();
+  renderPending();
+  scrollTo(0, document.documentElement.scrollHeight);
   busy = true;
   el("send").disabled = true;
   try {
     await request("/send", submission);
     submission = null;
-    pending.set(current, [...(pending.get(current) || []), {text:message, after:newest}]);
-    if (el("message").value === message) el("message").value = "";
-    let status = "Accepted by Romacs. Delivery may be queued.";
-    try { await openThread(current); }
-    catch { status += " Thread refresh failed."; }
-    el("notice").textContent = status;
-    loadList().catch(() => {});
+    item.sent = true;
+  } catch (err) {
+    const rest = (pending.get(id) || []).filter(other => other !== item);
+    if (rest.length) pending.set(id, rest); else pending.delete(id);
+    if (!el("message").value) el("message").value = message;
+    throw err;
   } finally {
     busy = false;
     el("send").disabled = false;
+    if (current === id) renderPending();
   }
+  if (current === id) openThread(id).catch(() => {});
+  loadList().catch(() => {});
 }
 async function createSession() {
   if (!window.confirm("Start a Romacs session in your home directory with the default provider?")) return;
