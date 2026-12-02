@@ -218,6 +218,7 @@ function notify(method, params) {
     if (params.stale || list.revision == null || params.revision !== list.revision + 1) return watch().catch(() => {});
     applyRows(params.rows, params.removed);
     list.revision = params.revision;
+    if (open && (params.rows || []).some(row => row.parent === open.id)) drawActivity();
     if (open && params.rows) for (const row of params.rows) if (row.id === open.id) { open.row = row; drawHeader(); }
     return drawList();
   }
@@ -236,6 +237,7 @@ function sessionNotice(method, params) {
       open.units.push({seq: params.seq, events: params.events});
       const pinned = nearBottom();
       for (const event of params.events) chat.draw(event);
+      drawActivity();
       if (pinned) toEnd();
       return;
     }
@@ -337,6 +339,50 @@ async function answer(request, choice, answers, block) {
   }
 }
 
+/* The activity: live delegated threads and the harness's running subagents
+   (romacs-agent-log-activity.el), just above the composer. */
+const LIVE = {
+  working: ["●", "working", "Working"], approval: ["◆", "you", "Needs approval"], question: ["◆", "you", "Asks you"],
+  watching: ["⏳", "", "Job"], waiting: ["👥", "", "Workers"],
+};
+
+function worker(className, slot, name, doing, onclick) {
+  const node = el("button", `worker ${className}`);
+  node.type = "button";
+  node.append(el("span", `slot ${slot[1]}`, slot[0]));
+  if (className === "thread") node.append(el("span", "icon-romacs", "◈"));
+  node.append(el("span", "name", name), el("span", "doing", doing));
+  node.title = `${name} · ${doing}`;
+  node.onclick = onclick;
+  return node;
+}
+
+const folded = new Set();  // activity sections shown as their heading alone
+
+function section(name, items) {
+  if (!items.length) return [];
+  const shut = folded.has(name);
+  const head = el("button", "activity-head", `${name} (${items.length}) ${shut ? "▸" : "▾"}`);
+  head.type = "button";
+  head.setAttribute("aria-expanded", String(!shut));
+  head.onclick = () => { if (shut) folded.delete(name); else folded.add(name); drawActivity(); };
+  return shut ? [head] : [head, ...items];
+}
+
+function drawActivity() {
+  const threads = open ? [...rows.values()].filter(row => row.parent === open.id && LIVE[row.key]) : [];
+  const subagents = open ? chat.running() : [];
+  $("activity").replaceChildren(
+    ...section("Threads", threads.map(row => {
+      const [glyph, kind, word] = LIVE[row.key];
+      return worker("thread", [glyph, kind], row.title || "Delegated thread", row.activity || word, () => follow(row.id));
+    })),
+    ...section("Subagents", subagents.map(agent => worker("subagent", ["●", ""], agent.title, agent.activity, () => {
+      agent.entry.scrollIntoView({block: "center", behavior: "smooth"});
+      agent.entry.classList.remove("flash"); void agent.entry.offsetWidth; agent.entry.classList.add("flash");
+    }))));
+}
+
 /* The queue: messages waiting for the turn, as the chat's composer shows them. */
 function drawQueue() {
   const items = (open ? open.queue : []).map(item => el("div", "queued", `» ${item.text}`));
@@ -348,12 +394,13 @@ const working = () => open && open.row && kindOf(open.row) === "working";
 
 function drawComposer() {
   drawModel();
+  drawActivity();
   const stop = working() && !$("message").value.trim();
   $("send").dataset.mode = stop ? "stop" : "send";
   $("send").setAttribute("aria-label", stop ? "Interrupt the turn" : "Send");
 }
 
-async function submit() {
+async function submit(mode = "now") {
   if (!open) return;
   const text = $("message").value;
   if (!text.trim()) {
@@ -363,7 +410,7 @@ async function submit() {
   const draft = open.draft && open.draft.text === text ? open.draft : (open.draft = {text, id: uuid()});
   $("send").disabled = true;
   try {
-    const result = await client.command("agents/send", {id: open.id, text, mode: "now", draftId: draft.id});
+    const result = await client.command("agents/send", {id: open.id, text, mode, draftId: draft.id});
     if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
       if ($("message").value === text) $("message").value = "";
       open.draft = null;
@@ -504,6 +551,26 @@ $("earlier").onclick = () => earlier().catch(err => notice(err.message));
 $("search").onsubmit = event => event.preventDefault();
 $("query").oninput = () => { query = $("query").value.trim(); drawList(); };
 $("composer").onsubmit = event => { event.preventDefault(); submit(); };
+
+// Holding send queues the message for after the turn (mode "next"), as
+// the Romacs composer's queue does; a tap sends it now.
+let holdTimer = 0, held = false;
+const send = $("send");
+send.addEventListener("pointerdown", () => {
+  held = false;
+  if (!$("message").value.trim()) return;
+  send.classList.add("holding");
+  holdTimer = setTimeout(() => {
+    held = true;
+    send.classList.remove("holding");
+    navigator.vibrate?.(15);
+    submit("next");
+  }, 450);
+});
+const release = () => { clearTimeout(holdTimer); send.classList.remove("holding"); };
+for (const type of ["pointerup", "pointerleave", "pointercancel"]) send.addEventListener(type, release);
+send.addEventListener("click", event => { if (held) { event.preventDefault(); held = false; } });
+send.addEventListener("contextmenu", event => event.preventDefault());
 $("message").oninput = drawComposer;
 $("message").onkeydown = event => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }

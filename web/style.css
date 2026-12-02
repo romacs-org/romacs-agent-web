@@ -288,6 +288,26 @@ pre.full { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radi
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
 }
 .composer-card:focus-within { border-color: var(--input); }
+/* Live threads and subagents, above the composer as in the Romacs chat. */
+.activity { max-height: 30dvh; overflow-y: auto; margin-bottom: 0.5rem; font-size: 0.8125rem; }
+.activity:empty { display: none; }
+.activity-head { display: block; min-height: 1.75rem; padding: 0 0.25rem; font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--idle); }
+.worker { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2rem; padding: 0 0.25rem; border-radius: 0.5rem; text-align: left; white-space: nowrap; }
+.worker:hover { background: var(--accent-strong); }
+.worker .slot { flex: none; width: 1.25rem; text-align: center; color: var(--idle); }
+.worker .slot.working { color: var(--info); animation: running 1.6s ease-in-out infinite; }
+.worker .slot.you { color: var(--warning); }
+.worker.subagent .slot { color: var(--primary); animation: running 1.6s ease-in-out infinite; }
+.worker .icon-romacs { flex: none; color: var(--idle); }
+.worker .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.worker.subagent .name { color: color-mix(in srgb, var(--primary) 70%, var(--foreground)); }
+.worker .doing { flex: 1 1 0; min-width: 3rem; overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); }
+.worker .doing::before { content: "·  "; color: var(--idle); }
+.entry.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--primary) 18%, transparent); } }
+.send { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.send.holding { animation: holding 0.45s linear forwards; }
+@keyframes holding { to { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 45%, transparent); transform: scale(0.92); } }
 .composer-tools { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .chip {
   display: inline-flex; align-items: center; gap: 0.375rem; min-width: 0; min-height: 2.25rem;

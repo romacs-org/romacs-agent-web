@@ -50,13 +50,14 @@
     </div>
   </div>
   <form id="composer">
+    <div id="activity" class="activity"></div>
     <div id="pending"></div>
     <div id="queue"></div>
     <div class="composer-card">
       <textarea id="message" rows="1" maxlength="100000" aria-label="Message" placeholder="Message Romacs…" enterkeyhint="enter"></textarea>
       <div class="composer-tools">
         <button type="button" id="model" class="chip" aria-label="Model"></button>
-        <button id="send" class="send" data-mode="send" aria-label="Send"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
+        <button id="send" class="send" data-mode="send" aria-label="Send" title="Send · hold to queue"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
       </div>
     </div>
   </form>

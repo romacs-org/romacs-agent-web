@@ -11,6 +11,7 @@ const G = {
   otherBar: "┃", from: "←", image: "▣",
 };
 const OUTPUT_LINES = 5;
+const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
 const QUIET_STATUS = new Set(["requesting", "selection armed"]);
 
 function el(tag, className, text) {
@@ -208,7 +209,8 @@ export class Chat {
     const under = el("div", "under");
     entry.append(rowNode, under);
     rowNode.addEventListener("click", () => toggleDetails(entry, call));
-    const call = {entry, rowNode, under, name: event.name, input: event.input, row, live: null, output: null, ended: false};
+    const call = {entry, rowNode, under, name: event.name, input: event.input, row, live: null, output: null, ended: false,
+      subagent: SUBAGENT_TOOLS.has(event.name)};
     this.calls.set(event.id, call);
     this.put(entry, event);
   }
@@ -260,7 +262,13 @@ export class Chat {
   task(event) {
     const call = this.calls.get(event.id) || [...this.calls.values()].find(each => each.task && each.task === event.task);
     if (call && event.state === "started" && event.task) call.task = event.task;
-    const subagent = event.subagent || (call && ["Agent", "Task"].includes(call.name));
+    const subagent = event.subagent || (call && call.subagent);
+    if (call && subagent) {
+      call.subagent = true;
+      if (event.title) call.title = event.title;
+      if (["completed", "failed", "stopped"].includes(event.state)) call.taskEnded = true;
+      if (event.state === "progress" && event.activity) call.activity = event.activity;
+    }
     let text = null;
     if (event.state === "backgrounded") text = "moved to the background";
     else if (event.state === "progress" && event.activity && !subagent && !(call && call.activity === event.activity)) text = `now: ${event.activity}`;
@@ -271,6 +279,16 @@ export class Chat {
     if (!text) return;
     if (!call) return this.note(event, `${subagent ? "subagent" : "task"} ${text}`);
     call.under.append(el("div", "entry note", `· ${text}`));
+  }
+
+  // The harness's own subagents still at work, oldest first, as the chat's
+  // activity lists them (romacs-agent-log-activity.el).
+  running() {
+    return [...this.calls.values()].filter(call => call.subagent && !call.ended && !call.taskEnded).map(call => ({
+      entry: call.entry,
+      title: call.title || (call.input && (call.input.description || call.input.subagent_type)) || "Subagent",
+      activity: call.activity || "Working",
+    }));
   }
 
   approval(event) {
