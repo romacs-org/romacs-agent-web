@@ -1,0 +1,11 @@
+[Unit]
+Description=Romacs mobile session client
+[Service]
+WorkingDirectory=%h/Projects/web/romacs-server
+ExecStart=/usr/bin/python3 -B %h/Projects/web/romacs-server/server.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+[Install]
+WantedBy=default.target
