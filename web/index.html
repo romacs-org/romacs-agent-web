@@ -4,12 +4,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
-<meta name="csrf" content="CSRF_VALUE">
-<title>Romacs</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Romacs">
+<title>Romacs</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -19,10 +18,8 @@
   <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 20h9M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
-  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
-  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
-  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
 </svg>
 
 <aside id="list" class="sidebar">
@@ -36,10 +33,6 @@
   </form>
   <h2 class="label">Sessions</h2>
   <nav id="rows" aria-label="Sessions"></nav>
-  <footer class="pager">
-    <button id="prev" class="icon" aria-label="Previous page"><svg><use href="#i-left"/></svg></button>
-    <button id="next" class="icon" aria-label="Next page"><svg><use href="#i-right"/></svg></button>
-  </footer>
 </aside>
 
 <main id="thread">
@@ -49,17 +42,17 @@
       <h1 id="title"></h1>
       <p id="meta"></p>
     </div>
-    <button id="refresh" class="icon" aria-label="Refresh" title="Refresh"><svg><use href="#i-refresh"/></svg></button>
   </header>
   <div class="column">
-    <p class="caption">Persisted messages and completed replies. Live output appears after Romacs saves it.</p>
-    <button id="older" class="btn pill" hidden>Load older</button>
-    <div id="events"></div>
+    <button id="earlier" class="earlier" hidden>↑ Earlier turns</button>
+    <div id="events" class="log"></div>
   </div>
   <form id="composer">
+    <div id="pending"></div>
+    <div id="queue"></div>
     <div class="composer-card">
-      <textarea id="message" required rows="1" maxlength="12000" aria-label="Message" placeholder="Message Romacs…" enterkeyhint="enter"></textarea>
-      <button id="send" class="send" aria-label="Send message (Ctrl+Enter)" title="Send (Ctrl+Enter)"><svg><use href="#i-up"/></svg></button>
+      <textarea id="message" rows="1" maxlength="100000" aria-label="Message" placeholder="Message Romacs…" enterkeyhint="enter"></textarea>
+      <button id="send" class="send" data-mode="send" aria-label="Send"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
     </div>
   </form>
 </main>
@@ -69,7 +62,22 @@
   <p>Select a session, or start a new one.</p>
 </section>
 
-<p role="status" id="notice"></p>
-<script src="/app.js"></script>
+<div id="start" class="sheet" hidden>
+  <form id="start-form" class="sheet-card">
+    <h2>New session</h2>
+    <label for="project">Project</label>
+    <select id="project"></select>
+    <label for="prompt">First message</label>
+    <textarea id="prompt" rows="4" placeholder="Optional"></textarea>
+    <div class="sheet-actions">
+      <button type="button" id="start-cancel" class="btn">Cancel</button>
+      <button id="start-go" class="btn primary">Start</button>
+    </div>
+  </form>
+</div>
+
+<p id="connection" role="status"></p>
+<p id="notice" role="status"></p>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

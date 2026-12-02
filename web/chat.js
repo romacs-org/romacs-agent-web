@@ -1,0 +1,314 @@
+// The chat: draws a session's events as the Romacs agent chat buffer does
+// (romacs-agent-log.el, `romacs-agent-log-draw`).  History and live events
+// go through the same `draw`, in seq order.
+
+import {renderMarkdown} from "./markdown.js";
+import {toolRow, toolEnded} from "./rows.js";
+
+const G = {
+  prompt: "❯", steer: "↪", thinking: "💭", tool: "·", output: "⎿", running: "⋮",
+  turnEnd: "✻", asks: "⚠", allowed: "✓", denied: "✗", plan: "📋", rolledBack: "↶",
+  otherBar: "┃", from: "←", image: "▣",
+};
+const OUTPUT_LINES = 5;
+const QUIET_STATUS = new Set(["requesting", "selection armed"]);
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+const clock = time => time ? new Date(time * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false}) : null;
+const lastLines = (text, n) => text.replace(/\n+$/, "").split("\n").slice(-n).join("\n");
+const json = value => typeof value === "string" ? value : JSON.stringify(value, null, 2);
+
+// A line whose full text a tap shows and hides.
+function expandable(entry, full) {
+  if (!full) return entry;
+  entry.classList.add("expandable");
+  entry.addEventListener("click", event => {
+    if (event.target.closest("a") || getSelection().toString()) return;
+    const open = entry.querySelector(":scope > .full");
+    if (open) { open.remove(); return; }
+    entry.append(el("pre", "full", full));
+  });
+  return entry;
+}
+
+export class Chat {
+  constructor(root) {
+    this.root = root;
+    this.reset();
+  }
+
+  reset() {
+    this.root.replaceChildren();
+    this.stream = null;      // the text or thinking block taking deltas
+    this.calls = new Map();  // tool id -> {entry, rowNode, under, name, input, row, live}
+    this.round = [];         // this round's text blocks, dimmed but the last when it ends
+    this.dirty = new Set();
+    this.frame = 0;
+  }
+
+  // Where EVENT goes: under the call it belongs to (a subagent's work), else the chat.
+  where(event) {
+    const call = event.parent && this.calls.get(event.parent);
+    return call ? call.under : this.root;
+  }
+
+  put(entry, event) {
+    this.where(event).append(entry);
+    return entry;
+  }
+
+  closeStream() {
+    if (this.stream) this.flushNow(this.stream);
+    this.stream = null;
+  }
+
+  draw(event) {
+    switch (event.type) {
+      case "input": return this.input(event);
+      case "delta": return event.text && this.streamText(event, "text");
+      case "thinking": return event.text && this.streamText(event, "thinking");
+      case "message-end": return this.closeStream();
+      case "tool": return this.tool(event);
+      case "tool-output": return this.toolOutput(event);
+      case "task": return this.task(event);
+      case "approval": return this.approval(event);
+      case "attributed": return this.attributed(event);
+      case "plan": return this.plan(event);
+      case "done": return this.done(event);
+      case "error": return this.line(event, "error", `${G.denied} ${event.text || "error"}`);
+      case "unstarted": return this.line(event, "error", `${G.denied} ${event.text || "never started"}`);
+      case "status": return event.text && !QUIET_STATUS.has(event.text) && this.note(event, event.text);
+      case "compacted": return this.compacted(event);
+      case "exit": return event.status !== 0 && this.note(event, `harness exited (${event.status})`);
+      case "renewed": return this.note(event, event.provider ? `switched to ${event.provider}: a new conversation, briefed on this one`
+        : event.why === "clear" ? "cleared: a new conversation" : `renewed: a new conversation${event.why ? ` (${event.why})` : ""}`);
+      case "forked": return this.note(event, `forked from ${event.title || event.from}`);
+      case "rolled-back": return this.line(event, "note", `${G.rolledBack} rolled back ${event.turns ?? ""} turn${event.turns === 1 ? "" : "s"}`);
+      case "replied": return this.note(event, `replied to ${event.message}`);
+      case "selection": return this.note(event, `${label(event.from)} → ${label(event.to)}`);
+      case "unknown": return this.note(event, event.method || "a line Romacs does not read");
+      default: return null;
+    }
+  }
+
+  line(event, kind, text) {
+    this.closeStream();
+    return this.put(el("div", `entry ${kind}`, text), event);
+  }
+
+  note(event, text) {
+    return this.line(event, "note", `· ${text}`);
+  }
+
+  // The user's words, or messages from other sessions each opening a round of their own.
+  input(event) {
+    this.closeStream();
+    if (event.messages && event.messages.length) {
+      for (const message of event.messages) {
+        this.incoming(event, message.from && message.from.name || "a session",
+          message.wake && message.wake.state || message.kind, message.text || event.text || "");
+      }
+      return;
+    }
+    this.endRound();
+    const entry = el("div", `entry prompt${event.steer ? " steer" : ""}`);
+    entry.append(el("span", "mark", event.steer ? G.steer : G.prompt), el("span", "words", (event.text || "").trim()));
+    if (event.images && event.images.length) {
+      entry.append(el("span", "badge", `[${event.images.length} image${event.images.length > 1 ? "s" : ""}]`));
+    }
+    this.put(entry, event);
+  }
+
+  incoming(event, from, state, text) {
+    if (!event.parent) this.endRound();
+    const entry = el("div", "entry incoming");
+    const head = el("div", "head");
+    head.append(el("span", "from", `${G.from} ${from}`));
+    if (state) head.append(el("span", "state", ` · ${state}`));
+    entry.append(head, el("div", "quote", text.trim()));
+    this.put(expandable(entry, text.trim()), event);
+  }
+
+  streamText(event, kind) {
+    const key = `${kind}|${event.message || ""}|${event.parent || ""}`;
+    if (!this.stream || this.stream.key !== key) {
+      this.closeStream();
+      const entry = el("div", `entry ${kind}`);
+      if (kind === "thinking") {
+        entry.append(el("span", "mark", G.thinking), el("span", "body"));
+        entry.addEventListener("click", () => entry.classList.toggle("open"));
+      } else {
+        entry.append(el("div", "body markdown"));
+        if (!event.parent) this.round.push(entry);
+      }
+      this.put(entry, event);
+      this.stream = {key, kind, entry, text: ""};
+    }
+    this.stream.text += event.text;
+    this.flushSoon(this.stream);
+  }
+
+  // Markdown re-renders once per frame while text streams in.
+  flushSoon(stream) {
+    this.dirty.add(stream);
+    if (!this.frame) this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      for (const each of this.dirty) this.flushNow(each);
+    });
+  }
+
+  flushNow(stream) {
+    this.dirty.delete(stream);
+    const body = stream.entry.querySelector(".body");
+    if (stream.kind === "thinking") body.textContent = stream.text.trim();
+    else body.replaceChildren(renderMarkdown(stream.text));
+  }
+
+  tool(event) {
+    if (event.state === "started") return this.toolStarted(event);
+    const call = this.calls.get(event.id);
+    if (!call || call.ended) return this.toolUnseen(event);
+    this.toolEnded(call, event);
+  }
+
+  toolStarted(event) {
+    this.closeStream();
+    const row = toolRow(event.name, event.input);
+    const entry = el("div", "entry tool");
+    const rowNode = el("div", "call-row", row);
+    const under = el("div", "under");
+    entry.append(rowNode, under);
+    rowNode.addEventListener("click", () => toggleDetails(entry, call));
+    const call = {entry, rowNode, under, name: event.name, input: event.input, row, live: null, output: null, ended: false};
+    this.calls.set(event.id, call);
+    this.put(entry, event);
+  }
+
+  toolEnded(call, event) {
+    if (event.input) call.input = event.input;
+    call.output = event.output ?? "";
+    call.ended = true;
+    call.entry.classList.remove("running");
+    if (call.live) { call.live.remove(); call.live = null; }
+    if (event.state === "failed") {
+      call.entry.classList.add("failed");
+      call.rowNode.textContent = toolRow(call.name, call.input);
+      const why = String(call.output).replace(/<\/?tool_use_error>/g, "").trim();
+      call.entry.insertBefore(el("pre", "output", `${G.output} ${lastLines(why, OUTPUT_LINES)}`), call.under);
+    } else {
+      const ended = toolEnded(call.name, call.input, call.row, call.output, event.state);
+      if (ended) call.rowNode.textContent = ended;
+    }
+  }
+
+  toolUnseen(event) {
+    this.closeStream();
+    const failed = event.state === "failed";
+    const entry = el("div", `entry tool${failed ? " failed" : ""}`);
+    const rowNode = el("div", "call-row", failed ? `${event.name} failed`
+      : toolEnded(event.name, event.input, "", event.output, event.state) || `${G.tool} ${event.name} ended`);
+    entry.append(rowNode);
+    const call = {name: event.name, input: event.input, output: event.output};
+    rowNode.addEventListener("click", () => toggleDetails(entry, call));
+    this.put(entry, event);
+  }
+
+  toolOutput(event) {
+    const call = this.calls.get(event.id);
+    if (!call || !event.text) return;
+    call.streamed = (call.streamed || "") + event.text;
+    if (!call.live) {
+      call.live = el("pre", "live");
+      call.entry.classList.add("running");
+      call.entry.insertBefore(call.live, call.under);
+    }
+    const lines = call.streamed.split("\n").length;
+    call.live.textContent = `${G.running} running: ${lines} line${lines === 1 ? "" : "s"} so far\n${lastLines(call.streamed, OUTPUT_LINES)}`;
+  }
+
+  // What work under a call says of itself (a subagent, a background job).
+  task(event) {
+    const call = this.calls.get(event.id) || [...this.calls.values()].find(each => each.task && each.task === event.task);
+    if (call && event.state === "started" && event.task) call.task = event.task;
+    const subagent = event.subagent || (call && ["Agent", "Task"].includes(call.name));
+    let text = null;
+    if (event.state === "backgrounded") text = "moved to the background";
+    else if (event.state === "progress" && event.activity && !subagent && !(call && call.activity === event.activity)) text = `now: ${event.activity}`;
+    else if (["completed", "failed", "stopped"].includes(event.state) && !(subagent && !call && !event.summary)) {
+      text = event.state + (event.summary && !(subagent && call && call.ended) ? `: ${event.summary}` : "");
+    }
+    if (call && event.state === "progress" && text) call.activity = event.activity;
+    if (!text) return;
+    if (!call) return this.note(event, `${subagent ? "subagent" : "task"} ${text}`);
+    call.under.append(el("div", "entry note", `· ${text}`));
+  }
+
+  approval(event) {
+    if (event.policy) return;
+    const request = event.request || {};
+    const what = request.tool ? toolRow(request.tool.name, request.tool.input)
+      : request.kind === "question" ? "a question" : request.kind || "approval";
+    this.line(event, "asks", `${G.asks} waits on you: ${what}`);
+  }
+
+  attributed(event) {
+    const actor = event.actor || {kind: event.by || "unknown"};
+    const allowed = event.decision === "allow";
+    const who = actor.kind === "user" ? (actor.login || "you") : actor.kind;
+    const text = `${allowed ? G.allowed : G.denied} ${allowed ? "allowed" : "denied"}${event.scope && event.scope !== "once" ? ` for the ${event.scope}` : ""} by ${who}${event.reason ? `: ${event.reason}` : ""}`;
+    this.line(event, allowed ? "answer" : "answer denied", text);
+  }
+
+  plan(event) {
+    this.closeStream();
+    const entry = el("div", "entry plan");
+    entry.append(el("div", "head", `${G.plan} Plan`));
+    const body = el("div", "body markdown");
+    body.append(renderMarkdown(event.text || ""));
+    entry.append(body);
+    this.put(entry, event);
+  }
+
+  compacted(event) {
+    const summary = event.text || "";
+    const entry = this.line(event, "note", `· context compacted\n${summary.split("\n").slice(0, OUTPUT_LINES).join("\n")}`);
+    expandable(entry, summary);
+  }
+
+  done(event) {
+    this.closeStream();
+    const reason = event.reason || (event.error && event.text);
+    if (reason) this.put(el("div", "entry error", `${G.denied} ${reason}`), event);
+    const parts = [event.interrupted && "interrupted", event.duration != null && `${Math.round(event.duration)}s`, clock(event.time)].filter(Boolean);
+    const entry = el("div", "entry turn", `${G.turnEnd} ${parts.join(" · ")}`);
+    if (event.cost != null) entry.title = `This turn cost $${event.cost.toFixed(2)}.`;
+    this.put(entry, event);
+    this.endRound();
+  }
+
+  // A round's prose before its last block dims, so its answer stands out.
+  endRound() {
+    for (const block of this.round.slice(0, -1)) block.classList.add("dim");
+    this.round = [];
+  }
+}
+
+function label(selection) {
+  if (!selection) return "harness's own";
+  return [selection.model, selection.effort].filter(Boolean).join(" · ") || "harness's own";
+}
+
+function toggleDetails(entry, call) {
+  const open = entry.querySelector(":scope > .details");
+  if (open) { open.remove(); return; }
+  const details = el("div", "details");
+  if (call.input != null) details.append(el("div", "label", "input"), el("pre", null, json(call.input)));
+  if (call.output != null && call.output !== "") details.append(el("div", "label", "output"), el("pre", null, json(call.output)));
+  entry.insertBefore(details, entry.querySelector(":scope > .under"));
+}

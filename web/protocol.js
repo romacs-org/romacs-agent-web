@@ -1,0 +1,94 @@
+// The Romacs agents protocol (romacs-agents/1) over the relay's WebSocket.
+// One connection: JSON-RPC requests answered by id, notifications handed to
+// `onNotify`.  A dropped connection reconnects with backoff and says hello
+// again; `onWelcome` runs after each hello so the app re-subscribes.
+
+export const uuid = () => crypto.randomUUID();
+
+const instance = localStorage.getItem("romacs-instance") || uuid();
+localStorage.setItem("romacs-instance", instance);
+
+export class RpcError extends Error {
+  constructor(error) {
+    super(error.message || "request failed");
+    this.code = error.code;
+    this.kind = error.data && error.data.kind;
+  }
+}
+
+export function connect({onWelcome, onNotify, onState}) {
+  let socket = null, next = 0, delay = 500, closed = false, retry = null;
+  const waiting = new Map();
+
+  function open() {
+    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+    socket = new WebSocket(`${scheme}//${location.host}/agents`);
+    onState("connecting");
+    socket.onopen = async () => {
+      try {
+        const welcome = await request("agents/hello", {
+          protocol: "romacs-agents", version: [1, 1],
+          client: {name: "romacs-web", version: "1", instance}, capabilities: [],
+        });
+        delay = 500;
+        onState("open");
+        onWelcome(welcome);
+      } catch (err) {
+        onState("failed", err);
+        socket.close();
+      }
+    };
+    socket.onmessage = ({data}) => {
+      const message = JSON.parse(data);
+      if (message.id != null && waiting.has(message.id)) {
+        const {resolve, reject} = waiting.get(message.id);
+        waiting.delete(message.id);
+        if (message.error) reject(new RpcError(message.error));
+        else resolve(message.result);
+      } else if (message.method) {
+        onNotify(message.method, message.params || {});
+      }
+    };
+    socket.onclose = () => {
+      for (const {reject} of waiting.values()) reject(new RpcError({message: "disconnected", data: {kind: "disconnected"}}));
+      waiting.clear();
+      if (closed) return;
+      onState("closed");
+      retry = setTimeout(open, delay);
+      delay = Math.min(delay * 2, 10000);
+    };
+  }
+
+  function request(method, params) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new RpcError({message: "not connected", data: {kind: "disconnected"}}));
+    }
+    const id = ++next;
+    socket.send(JSON.stringify({jsonrpc: "2.0", id, method, params}));
+    return new Promise((resolve, reject) => waiting.set(id, {resolve, reject}));
+  }
+
+  // Commands carry a client id, so a repeat gets the first outcome.
+  const command = (method, params) => request(method, {cid: uuid(), ...params});
+
+  // Every reply that says `more` continues with agents/page under KEY.
+  async function paged(method, params, key) {
+    const first = await request(method, params);
+    const items = [...(first[key] || [])];
+    let more = first.more;
+    while (typeof more === "string") {
+      const page = await request("agents/page", {more});
+      items.push(...(page[key] || []));
+      more = page.more;
+    }
+    return {...first, [key]: items, more: null};
+  }
+
+  // Reconnect at once, as when the page comes back to the foreground.
+  function wake() {
+    if (socket && socket.readyState === WebSocket.CLOSED) { clearTimeout(retry); delay = 500; open(); }
+  }
+
+  open();
+  return {request, command, paged, wake, close() { closed = true; socket.close(); }};
+}

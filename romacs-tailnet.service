@@ -1,12 +1,12 @@
 [Unit]
-Description=Romacs owner-only Tailscale Serve backend
+Description=Romacs phone client, served to Tailscale Serve
+Wants=romacs-relay.service
+After=romacs-relay.service
 [Service]
-WorkingDirectory=%h/Projects/web/romacs-server
-ExecStart=/usr/bin/python3 -B %h/Projects/web/romacs-server/serve_tailnet.py
+ExecStart=/usr/bin/python3 -B %h/Projects/web/romacs-server/server.py
 RuntimeDirectory=romacs-tailnet
 RuntimeDirectoryMode=0700
 UMask=0077
 Restart=on-failure
-NoNewPrivileges=yes
 [Install]
 WantedBy=default.target
