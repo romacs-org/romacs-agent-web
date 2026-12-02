@@ -69,6 +69,20 @@ class ServerTests(unittest.TestCase):
             self.assertIn(b"[redacted]", body)
             self.assertNotIn(b"aaaa", body)
 
+    def test_static_assets_and_install_manifest(self):
+        port = self.server.server_port
+        for path, (_, mime) in server.ASSETS.items():
+            connection = http.client.HTTPConnection("127.0.0.1", port)
+            connection.request("GET", path, headers={"Authorization": self.server.auth.decode()})
+            response = connection.getresponse()
+            body = response.read()
+            connection.close()
+            self.assertEqual((path, response.status, response.getheader("Content-Type")), (path, 200, mime))
+            self.assertTrue(body)
+        manifest = json.loads((server.ROOT / "manifest.webmanifest").read_text())
+        for icon in manifest["icons"]:
+            self.assertIn(icon["src"], server.ASSETS)
+
 
 if __name__ == "__main__":
     unittest.main()
