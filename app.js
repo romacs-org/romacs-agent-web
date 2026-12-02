@@ -204,6 +204,18 @@ el("message").onkeydown = event => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) el("composer").requestSubmit();
 };
 
+/* Keep the latest message in view when the page resizes, as it does when
+   the phone keyboard opens or the composer grows. */
+const nearBottom = () => document.documentElement.scrollHeight - scrollY - innerHeight < 100;
+let pinned = true;
+addEventListener("scroll", () => { pinned = nearBottom(); }, {passive:true});
+new ResizeObserver(() => {
+  if (current && pinned) scrollTo(0, document.documentElement.scrollHeight);
+}).observe(document.documentElement);
+addEventListener("resize", () => {
+  if (current && pinned) scrollTo(0, document.documentElement.scrollHeight);
+});
+
 setInterval(() => {
   if (busy || document.hidden) return;
   loadList().catch(() => {});

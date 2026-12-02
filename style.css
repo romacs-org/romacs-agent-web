@@ -198,7 +198,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .composer-card:focus-within { border-color: var(--input); }
 #message {
   flex: 1; min-width: 0;
-  min-height: 2.25rem; max-height: 40vh;
+  min-height: 2.25rem; max-height: 40dvh;
   field-sizing: content;
   resize: none;
   padding: 0.375rem 0;
