@@ -43,16 +43,21 @@
       <p id="meta"></p>
     </div>
   </header>
-  <div class="column">
-    <button id="earlier" class="earlier" hidden>↑ Earlier turns</button>
-    <div id="events" class="log"></div>
+  <div id="scroller" class="scroller">
+    <div class="column">
+      <button id="earlier" class="earlier" hidden>↑ Earlier turns</button>
+      <div id="events" class="log"></div>
+    </div>
   </div>
   <form id="composer">
     <div id="pending"></div>
     <div id="queue"></div>
     <div class="composer-card">
       <textarea id="message" rows="1" maxlength="100000" aria-label="Message" placeholder="Message Romacs…" enterkeyhint="enter"></textarea>
-      <button id="send" class="send" data-mode="send" aria-label="Send"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
+      <div class="composer-tools">
+        <button type="button" id="model" class="chip" aria-label="Model"></button>
+        <button id="send" class="send" data-mode="send" aria-label="Send"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
+      </div>
     </div>
   </form>
 </main>
@@ -67,11 +72,34 @@
     <h2>New session</h2>
     <label for="project">Project</label>
     <select id="project"></select>
+    <div class="pickers">
+      <div><label for="start-provider">Harness</label><select id="start-provider"></select></div>
+      <div><label for="start-model">Model</label><select id="start-model"></select></div>
+      <div><label for="start-effort">Effort</label><select id="start-effort"></select></div>
+    </div>
     <label for="prompt">First message</label>
     <textarea id="prompt" rows="4" placeholder="Optional"></textarea>
     <div class="sheet-actions">
       <button type="button" id="start-cancel" class="btn">Cancel</button>
       <button id="start-go" class="btn primary">Start</button>
+    </div>
+  </form>
+</div>
+
+<div id="switch" class="sheet" hidden>
+  <form id="switch-form" class="sheet-card">
+    <h2>Model</h2>
+    <p id="switch-provider" class="sheet-note"></p>
+    <div class="pickers">
+      <div><label for="switch-model">Model</label><select id="switch-model"></select></div>
+      <div><label for="switch-effort">Effort</label><select id="switch-effort"></select></div>
+    </div>
+    <p class="sheet-note">Takes effect from the next turn. Another harness needs a new session.</p>
+    <div class="sheet-actions">
+      <button type="button" id="switch-new" class="btn">New session…</button>
+      <span class="grow"></span>
+      <button type="button" id="switch-cancel" class="btn">Cancel</button>
+      <button id="switch-go" class="btn primary">Apply</button>
     </div>
   </form>
 </div>

@@ -137,8 +137,13 @@ button:disabled { opacity: 0.4; cursor: default; }
 .count:hover, .count[aria-expanded="true"] { background: var(--accent-strong); color: var(--foreground); }
 
 /* Thread */
+/* The thread is one screen tall: the bar and the composer stay put and
+   only the log between them scrolls, whatever the keyboard or the
+   browser's toolbars do to the viewport. */
+#thread { display: flex; flex-direction: column; height: 100dvh; }
+.scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .bar {
-  position: sticky; top: 0; z-index: 10;
+  flex: none; z-index: 10;
   display: flex; align-items: center; gap: 0.25rem;
   min-height: calc(3.25rem + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) 0.25rem 0;
@@ -264,23 +269,37 @@ pre.full { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radi
 
 /* Composer */
 #composer {
-  position: sticky; bottom: 0; z-index: 5;
+  flex: none; position: relative; z-index: 5;
+  width: 100%;
   max-width: calc(var(--column) + 2 * var(--gutter));
   margin: 0 auto;
-  padding: 1.5rem var(--gutter) max(0.75rem, env(safe-area-inset-bottom));
-  background: linear-gradient(to bottom, transparent, var(--background) 1.25rem);
+  padding: 0.25rem var(--gutter) max(0.75rem, env(safe-area-inset-bottom));
+}
+#composer::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 1.25rem;
+  background: linear-gradient(to bottom, transparent, var(--background)); pointer-events: none;
 }
 .composer-card {
-  display: flex; align-items: flex-end; gap: 0.5rem;
-  padding: 0.25rem 0.25rem 0.25rem 1rem;
+  display: flex; flex-direction: column;
+  padding: 0.25rem 0.375rem 0.375rem 1rem;
   border: 1px solid var(--border);
   border-radius: 1rem;
   background: #0f0f0f;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
 }
 .composer-card:focus-within { border-color: var(--input); }
+.composer-tools { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.chip {
+  display: inline-flex; align-items: center; gap: 0.375rem; min-width: 0; min-height: 2.25rem;
+  margin-left: -0.5rem; padding: 0 0.625rem; border-radius: 999px;
+  color: var(--muted-foreground); font-size: 0.8125rem; white-space: nowrap;
+}
+.chip:hover, .chip:focus-visible { background: var(--accent-strong); color: var(--foreground); }
+.chip .provider { color: var(--idle); }
+.chip .name { color: var(--foreground); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.chip .caret { color: var(--idle); font-size: 0.625rem; }
 #message {
-  flex: 1; min-width: 0;
+  width: 100%;
   min-height: 2.75rem; max-height: 40dvh;
   field-sizing: content;
   resize: none;
@@ -292,7 +311,7 @@ pre.full { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radi
 .send {
   flex: none;
   display: grid; place-items: center;
-  width: 2.75rem; height: 2.75rem;
+  width: 2.25rem; height: 2.25rem;
   border-radius: 50%;
   background: var(--primary);
   color: var(--primary-foreground);
@@ -342,6 +361,13 @@ pre.full { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radi
 .sheet-card label { font-size: 0.75rem; color: var(--muted-foreground); }
 .sheet-card select, .sheet-card textarea { width: 100%; padding: 0.625rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--muted); color: inherit; font: inherit; font-size: 16px; }
 .sheet-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
+.sheet-actions .grow { flex: 1; }
+.sheet-note { font-size: 0.75rem; color: var(--muted-foreground); }
+.pickers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(6.5rem, 1fr); gap: 0.5rem; }
+.pickers select { padding-right: 0.25rem; }
+.pickers > div { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+#switch .pickers { grid-template-columns: 1.5fr 1fr; }
+.sheet-card select:disabled { opacity: 0.5; }
 .btn.primary { background: var(--primary); border-color: transparent; color: var(--primary-foreground); }
 
 /* Phone: one pane at a time. */
@@ -374,6 +400,7 @@ pre.full { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radi
   .send { width: 2rem; height: 2rem; }
   #message { min-height: 2rem; padding: 0.25rem 0; }
   .composer-card { padding: 0.375rem 0.375rem 0.375rem 1rem; }
+  .chip { min-height: 1.75rem; }
   .btn { min-height: 2rem; }
   .bar { padding-left: 1rem; }
   .sidebar-head { min-height: 3.25rem; }

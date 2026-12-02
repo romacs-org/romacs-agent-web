@@ -5,6 +5,7 @@
 import {connect, uuid} from "./protocol.js";
 import {Chat} from "./chat.js";
 import {toolRow} from "./rows.js";
+import {loadProviders, modelLabel, fillProviders, fillModels, fillEfforts, linkPickers} from "./models.js";
 
 const $ = id => document.getElementById(id);
 function el(tag, className, text) {
@@ -61,6 +62,7 @@ async function welcome(reply) {
   if (reply.server.generation !== list.generation) list = {revision: null, generation: reply.server.generation};
   await watch();
   if (open) follow(open.id);
+  loadProviders(client).then(() => { if (open) drawHeader(); }).catch(() => {});
 }
 
 /* The list */
@@ -175,11 +177,11 @@ async function earlier() {
   const history = await readHistory({id: open.id, upto: first - 1, turns: 3});
   if (mine !== generation) return;
   if (history.reset) return follow(open.id);
-  const height = document.documentElement.scrollHeight, top = scrollY;
+  const height = scroller.scrollHeight, top = scroller.scrollTop;
   open.units = [...history.units, ...open.units];
   open.from = history.from;
   redraw(false);
-  scrollTo(0, top + document.documentElement.scrollHeight - height);
+  scroller.scrollTop = top + scroller.scrollHeight - height;
 }
 
 function redraw(toBottom) {
@@ -189,7 +191,7 @@ function redraw(toBottom) {
   drawHeader();
   drawPending();
   drawQueue();
-  if (toBottom) scrollTo(0, document.documentElement.scrollHeight);
+  if (toBottom) toEnd();
 }
 
 function drawHeader() {
@@ -199,8 +201,6 @@ function drawHeader() {
   if (row) {
     const [word] = stateOf(row);
     meta.push(dot(row), el("span", null, row.activity ? `${word}: ${row.activity}` : word));
-    const model = [row.model, row.provider].filter(Boolean).join("@");
-    if (model) meta.push(el("span", "sep", "·"), el("span", null, model));
     if (row.parent) {
       const parent = rows.get(row.parent);
       const link = el("button", "parent", `↑ ${parent ? parent.title || "parent" : "parent"}`);
@@ -236,7 +236,7 @@ function sessionNotice(method, params) {
       open.units.push({seq: params.seq, events: params.events});
       const pinned = nearBottom();
       for (const event of params.events) chat.draw(event);
-      if (pinned) scrollTo(0, document.documentElement.scrollHeight);
+      if (pinned) toEnd();
       return;
     }
     case "agents/session.changed":
@@ -347,6 +347,7 @@ function drawQueue() {
 const working = () => open && open.row && kindOf(open.row) === "working";
 
 function drawComposer() {
+  drawModel();
   const stop = working() && !$("message").value.trim();
   $("send").dataset.mode = stop ? "stop" : "send";
   $("send").setAttribute("aria-label", stop ? "Interrupt the turn" : "Send");
@@ -366,7 +367,7 @@ async function submit() {
     if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
       if ($("message").value === text) $("message").value = "";
       open.draft = null;
-      scrollTo(0, document.documentElement.scrollHeight);
+      toEnd();
     } else {
       notice("Romacs could not confirm the message. Send again: it goes only once.");
     }
@@ -385,10 +386,55 @@ async function interrupt() {
   catch (err) { notice(`Not interrupted: ${err.message}`); }
 }
 
+/* The model: what the session runs, and choosing another for its next turn */
+const providerOf = row => row.provider || row.harness || "";
+
+function drawModel() {
+  const row = open && (open.row || rows.get(open.id));
+  const chip = $("model");
+  chip.hidden = !row;
+  if (!row) return;
+  const parts = [el("span", "provider", providerOf(row) || "default"), el("span", "name", modelLabel(row.provider, row.model))];
+  if (row.effort) parts.push(el("span", "effort", row.effort));
+  parts.push(el("span", "caret", "▾"));
+  chip.replaceChildren(...parts);
+  chip.title = [row.harness, row.provider, row.model, row.effort].filter(Boolean).join(" · ");
+}
+
+function chooseModel() {
+  const row = open && (open.row || rows.get(open.id));
+  if (!row) return;
+  const provider = providerOf(row);
+  $("switch-provider").textContent = row.harness && row.harness !== provider ? `${provider} (${row.harness})` : provider;
+  $("switch-model").dataset.provider = row.provider || "";
+  fillModels($("switch-model"), row.provider, row.model || "");
+  fillEfforts($("switch-effort"), row.provider, row.model, row.effort || "");
+  $("switch").hidden = false;
+}
+
+async function switchModel(event) {
+  event.preventDefault();
+  const model = $("switch-model").value, effort = $("switch-effort").value;
+  $("switch-go").disabled = true;
+  try {
+    await client.command("agents/select", {id: open.id, ...(model ? {model} : {}), ...(effort ? {effort} : {})});
+    $("switch").hidden = true;
+  } catch (err) {
+    notice(err.kind === "unknown-method" ? "This Romacs can't switch models from here yet (no agents/select)."
+      : `Not switched: ${err.message}`);
+  } finally {
+    $("switch-go").disabled = false;
+  }
+}
+
 /* Starting a session */
-async function newSession() {
+async function newSession(from) {
   const sheet = $("start");
   sheet.hidden = false;
+  fillProviders($("start-provider"), from ? from.provider : "");
+  $("start-model").dataset.provider = "";
+  fillModels($("start-model"), $("start-provider").value, from ? from.model : "");
+  fillEfforts($("start-effort"), $("start-provider").value, $("start-model").value, from ? from.effort : "");
   const select = $("project");
   select.replaceChildren(el("option", null, "Loading projects…"));
   try {
@@ -397,6 +443,7 @@ async function newSession() {
     select.replaceChildren(...projects.map(project => {
       const option = el("option", null, project.cwd.replace(/^\/home\/[^/]+/, "~"));
       option.value = project.cwd;
+      option.selected = !!from && project.cwd === from.cwd;
       return option;
     }));
   } catch (err) {
@@ -411,7 +458,9 @@ async function start(event) {
   if (!cwd) return;
   $("start-go").disabled = true;
   try {
-    const result = await client.command("agents/start", {cwd, ...(prompt ? {prompt} : {})});
+    const choice = {provider: $("start-provider").value, model: $("start-model").value, effort: $("start-effort").value};
+    for (const key in choice) if (!choice[key]) delete choice[key];
+    const result = await client.command("agents/start", {cwd, ...choice, ...(prompt ? {prompt} : {})});
     $("start").hidden = true;
     $("prompt").value = "";
     if (result.id) follow(result.id);
@@ -430,10 +479,12 @@ function notice(text) {
   noticeTimer = setTimeout(() => { $("notice").textContent = ""; }, 6000);
 }
 
-const nearBottom = () => document.documentElement.scrollHeight - scrollY - innerHeight < 120;
+const scroller = $("scroller");
+const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; };
+const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
 let pinned = true;
-addEventListener("scroll", () => { pinned = nearBottom(); }, {passive: true});
-addEventListener("resize", () => { if (open && pinned) scrollTo(0, document.documentElement.scrollHeight); });
+scroller.addEventListener("scroll", () => { pinned = nearBottom(); }, {passive: true});
+addEventListener("resize", () => { if (open && pinned) toEnd(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) client.wake(); });
 setInterval(() => { if (!document.hidden) for (const node of document.querySelectorAll(".row-time")) {
   const row = rows.get(node.parentElement.dataset.id);
@@ -460,3 +511,13 @@ $("message").onkeydown = event => {
 $("new").onclick = () => newSession();
 $("start-form").onsubmit = start;
 $("start-cancel").onclick = () => { $("start").hidden = true; };
+linkPickers({provider: $("start-provider"), model: $("start-model"), effort: $("start-effort")});
+linkPickers({model: $("switch-model"), effort: $("switch-effort")});
+$("model").onclick = chooseModel;
+$("switch-form").onsubmit = switchModel;
+$("switch-cancel").onclick = () => { $("switch").hidden = true; };
+$("switch-new").onclick = () => {
+  const row = open && (open.row || rows.get(open.id));
+  $("switch").hidden = true;
+  newSession(row && {cwd: row.cwd, provider: row.provider, model: row.model, effort: row.effort});
+};
