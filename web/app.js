@@ -62,6 +62,7 @@ async function welcome(reply) {
   if (reply.server.generation !== list.generation) list = {revision: null, generation: reply.server.generation};
   await watch();
   if (open) follow(open.id);
+  else if (window.history.state && window.history.state.id) follow(window.history.state.id);
   loadProviders(client).then(() => { if (open) drawHeader(); }).catch(() => {});
 }
 
@@ -129,11 +130,36 @@ function rowNode(row, depth, kids) {
     node.append(toggle);
   }
   node.append(meta);
-  node.onclick = () => follow(row.id);
+  node.onclick = () => visit(row.id);
   return node;
 }
 
 /* One session, followed */
+/* Navigation: each session opened is a step of the browser's history, so
+   its back (the phone's edge swipe, its back button) returns to where it
+   came from: the board, or the session before. */
+function visit(id) {
+  if (open && open.id === id) return;
+  const depth = (window.history.state && window.history.state.depth || 0) + 1;
+  window.history.pushState({id, depth}, "");
+  follow(id);
+}
+
+function board() {
+  if (open) client.request("agents/session.close", {id: open.id}).catch(() => {});
+  open = null;
+  generation++;
+  chat.reset();
+  document.body.dataset.view = "list";
+  drawList();
+  scrollTo(0, 0);
+}
+
+addEventListener("popstate", event => {
+  const id = event.state && event.state.id;
+  if (id) follow(id); else board();
+});
+
 async function follow(id) {
   const mine = ++generation;
   if (open && open.id !== id) client.request("agents/session.close", {id: open.id}).catch(() => {});
@@ -204,7 +230,7 @@ function drawHeader() {
     if (row.parent) {
       const parent = rows.get(row.parent);
       const link = el("button", "parent", `↑ ${parent ? parent.title || "parent" : "parent"}`);
-      link.onclick = () => follow(row.parent);
+      link.onclick = () => visit(row.parent);
       meta.push(el("span", "sep", "·"), link);
     }
   }
@@ -375,7 +401,7 @@ function drawActivity() {
   $("activity").replaceChildren(
     ...section("Threads", threads.map(row => {
       const [glyph, kind, word] = LIVE[row.key];
-      return worker("thread", [glyph, kind], row.title || "Delegated thread", row.activity || word, () => follow(row.id));
+      return worker("thread", [glyph, kind], row.title || "Delegated thread", row.activity || word, () => visit(row.id));
     })),
     ...section("Subagents", subagents.map(agent => worker("subagent", ["●", ""], agent.title, agent.activity, () => {
       agent.entry.scrollIntoView({block: "center", behavior: "smooth"});
@@ -510,7 +536,7 @@ async function start(event) {
     const result = await client.command("agents/start", {cwd, ...choice, ...(prompt ? {prompt} : {})});
     $("start").hidden = true;
     $("prompt").value = "";
-    if (result.id) follow(result.id);
+    if (result.id) visit(result.id);
   } catch (err) {
     notice(`Not started: ${err.message}`);
   } finally {
@@ -538,14 +564,10 @@ setInterval(() => { if (!document.hidden) for (const node of document.querySelec
   if (row) node.textContent = ago(row.last_time);
 } }, 30000);
 
+// The arrow goes to the board, back past every session opened since.
 $("back").onclick = () => {
-  if (open) client.request("agents/session.close", {id: open.id}).catch(() => {});
-  open = null;
-  generation++;
-  chat.reset();
-  document.body.dataset.view = "list";
-  drawList();
-  scrollTo(0, 0);
+  const depth = window.history.state && window.history.state.depth;
+  if (depth) window.history.go(-depth); else board();
 };
 $("earlier").onclick = () => earlier().catch(err => notice(err.message));
 $("search").onsubmit = event => event.preventDefault();
