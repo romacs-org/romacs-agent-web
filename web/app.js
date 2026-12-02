@@ -6,6 +6,8 @@ import {connect, uuid} from "./protocol.js";
 import {Chat} from "./chat.js";
 import {toolRow} from "./rows.js";
 import {loadProviders, modelLabel, fillProviders, fillModels, fillEfforts, linkPickers} from "./models.js";
+import {swipeable, whenStill} from "./swipe.js";
+import {pinned as isPinned, togglePin} from "./pins.js";
 
 const $ = id => document.getElementById(id);
 function el(tag, className, text) {
@@ -25,6 +27,7 @@ const STATES = {
 const URGENT = {you: 0, failed: 1, working: 2};
 const stateOf = row => STATES[row.key] || [row.state || "Idle", "idle"];
 const kindOf = row => stateOf(row)[1];
+const isSettled = row => row.key === "settled";
 
 function ago(t) {
   if (!t) return "";
@@ -44,11 +47,11 @@ function dot(row) {
 
 /* State */
 const rows = new Map();          // id -> row
-const expanded = new Set();      // parents whose children show
 let list = {revision: null, generation: null};
 let open = null;                 // the followed session
 let generation = 0;              // raised by each follow, so a stale reply is dropped
 let query = "";
+let settledView = !!(window.history.state && window.history.state.settled);  // the Settled section shows
 const chat = new Chat($("events"));
 
 const client = connect({onWelcome: welcome, onNotify: notify, onState: connectionState});
@@ -81,7 +84,9 @@ function applyRows(changed = [], removed = []) {
   for (const id of removed) rows.delete(typeof id === "string" ? id : id.id);
 }
 
-function drawList() {
+function drawList() { whenStill(paintList); }
+
+function paintList() {
   const all = [...rows.values()];
   const children = new Map();
   for (const row of all) {
@@ -90,31 +95,108 @@ function drawList() {
       children.get(row.parent).push(row);
     }
   }
-  const order = (a, b) => (URGENT[kindOf(a)] ?? 9) - (URGENT[kindOf(b)] ?? 9) || (b.last_time || 0) - (a.last_time || 0);
+  const order = (a, b) => isPinned("session", b.id) - isPinned("session", a.id)
+    || (URGENT[kindOf(a)] ?? 9) - (URGENT[kindOf(b)] ?? 9) || (b.last_time || 0) - (a.last_time || 0);
+  // As the board marks them: a thread shows when it is in the section
+  // shown, settled or not ("own"), or, dim, for one under it that shows.
+  const marks = new Map();
+  const mark = row => {
+    if (marks.has(row.id)) return marks.get(row.id);
+    marks.set(row.id, null);
+    let under = false;
+    for (const kid of children.get(row.id) || []) if (mark(kid)) under = true;
+    const value = isSettled(row) === settledView ? "own" : under ? "context" : null;
+    marks.set(row.id, value);
+    return value;
+  };
+  // A settled thread shown only to reach its threads is not drawn: they
+  // take its place (the board's hidden context).
+  const hidden = row => marks.get(row.id) === "context" && row.settled_seq === -1;
+  const kidsOf = row => (children.get(row.id) || []).filter(kid => marks.get(kid.id))
+    .flatMap(kid => hidden(kid) ? kidsOf(kid) : [kid]);
   const folded = query.toLowerCase();
-  const shown = folded
-    ? all.filter(row => `${row.title || ""} ${projectOf(row)}`.toLowerCase().includes(folded) || row.id === query).sort(order)
-    : all.filter(row => !row.parent || !rows.has(row.parent)).sort(order);
-  // Per project, as the Romacs board groups them: a project ranks by its
-  // most urgent, then newest, thread.
+  // A search finds every thread, settled ones marked so.
+  // Each shown root with its project (a hidden root's threads keep its).
+  const shown = (folded
+    ? all.filter(row => `${row.title || ""} ${projectOf(row)}`.toLowerCase().includes(folded) || row.id === query)
+      .map(row => [row, projectOf(row)])
+    : all.filter(row => (!row.parent || !rows.has(row.parent)) && mark(row))
+      .flatMap(row => hidden(row) ? kidsOf(row).map(kid => [kid, projectOf(row)]) : [[row, projectOf(row)]]))
+    .sort(([a], [b]) => order(a, b));
+  // Per project, as the Romacs board groups them: pinned projects first,
+  // then each by its most urgent, then newest, thread.
   const projects = new Map();
-  for (const row of shown.slice(0, 300)) {
-    const project = projectOf(row);
+  for (const [row, project] of shown.slice(0, 300)) {
     if (!projects.has(project)) projects.set(project, []);
     projects.get(project).push(row);
   }
+  const ranked = [...projects].sort(([a], [b]) => isPinned("project", b) - isPinned("project", a));
   const nodes = [];
+  finished = [];
   const add = (row, depth) => {
-    const kids = folded ? [] : (children.get(row.id) || []).sort(order);
-    nodes.push(rowNode(row, depth, kids.length));
-    if (expanded.has(row.id)) for (const kid of kids) add(kid, depth + 1);
+    const kids = folded ? [] : kidsOf(row).sort(order);
+    const context = !folded && marks.get(row.id) === "context";
+    if (!context && isFinished(row)) finished.push(row);
+    const unfolded = kids.length > 0 && (context || isOpen(row, kids));
+    nodes.push(rowNode(row, depth, kids.length, unfolded, context));
+    if (unfolded) for (const kid of kids) add(kid, depth + 1);
+    else if (!settledView) collectFinished(kids, kidsOf, marks);
   };
-  for (const [project, threads] of projects) {
+  for (const [project, threads] of ranked) {
     nodes.push(projectNode(project, threads));
     for (const row of threads) add(row, 0);
   }
-  if (!nodes.length) nodes.push(el("p", "empty", rows.size ? "No matching sessions." : "Loading sessions…"));
+  if (!nodes.length) nodes.push(el("p", "empty", !rows.size ? "Loading sessions…" : folded ? "No matching sessions."
+    : settledView ? "Nothing is settled." : "No sessions."));
   $("rows").replaceChildren(...nodes);
+  const settled = all.filter(isSettled).length;
+  $("list-label").textContent = settledView ? "Settled" : "Projects";
+  $("settled").textContent = settledView ? "‹ Active" : `Settled ${settled}`;
+  $("settled").hidden = !settledView && !settled;
+  const sweep = settledView || folded ? [] : finished;
+  $("settle-finished").textContent = `Settle finished ${sweep.length}`;
+  $("settle-finished").hidden = !sweep.length;
+}
+
+/* Folds: as the user left a thread, else shut.  (The board opens one
+   while a thread under it works; on a phone a campaign's hundred workers
+   would bury the list, and the parent's dot already says it.) */
+const folds = new Map();  // id -> true (open) or false (closed)
+const isOpen = (row, kids) => kids.length > 0 && (folds.get(row.id) ?? false);
+
+/* Finished: nothing going on, not settled, not pinned: what "Settle
+   finished" (the board's) sweeps, folded threads included. */
+let finished = [];
+const isFinished = row => !(kindOf(row) in URGENT) && !isSettled(row) && !isPinned("session", row.id);
+
+function collectFinished(threads, kidsOf, marks) {
+  for (const row of threads) {
+    if (marks.get(row.id) === "own" && isFinished(row)) finished.push(row);
+    collectFinished(kidsOf(row), kidsOf, marks);
+  }
+}
+
+function settleFinished() {
+  const sweep = finished.slice();
+  actions(`Settle ${sweep.length} finished sessions?`,
+    "Completed and idle threads leave the list for Settled. Pinned ones and any that need you or work stay.",
+    [[`Settle ${sweep.length}`, () => settleAll(sweep), true]]);
+}
+
+async function settleAll(sweep) {
+  const results = await Promise.allSettled(sweep.map(row => client.command("agents/settle", {id: row.id, on: true})));
+  const failed = results.filter(r => r.status === "rejected" || r.value.state !== "applied").length;
+  notice(failed ? `Settled ${sweep.length - failed}; ${failed} could not be.` : `Settled ${sweep.length}.`);
+}
+
+/* The Settled section, as the board's toggle shows it: a history step, so
+   back returns to the active list. */
+function toggleSettled() {
+  if (settledView) return window.history.back();
+  window.history.pushState({...window.history.state, settled: true}, "");
+  settledView = true;
+  drawList();
+  scrollTo(0, 0);
 }
 
 /* A project: the directory its sessions run in, as the board names it. */
@@ -123,6 +205,7 @@ const projectOf = row => (row.cwd || "~").replace(/\/+$/, "").replace(/^\/home\/
 function projectNode(project, threads) {
   const node = el("div", "project");
   node.title = project;
+  if (isPinned("project", project)) node.append(el("span", "pin", "📌"));
   node.append(el("span", "project-name", project.split("/").pop() || project), el("span", "project-path", project));
   // The board's rollup: how many threads want the user, failed, or work.
   for (const kind of Object.keys(URGENT)) {
@@ -137,37 +220,87 @@ function projectNode(project, threads) {
   const add = el("button", "count", "+");
   add.type = "button";
   add.setAttribute("aria-label", `New session in ${project}`);
-  add.onclick = () => newSession({cwd: threads[0].cwd});
+  add.onclick = event => { event.stopPropagation(); newSession({cwd: threads[0].cwd}); };
   node.append(add);
+  node.onclick = () => projectActions(project, threads);
   return node;
 }
 
-function rowNode(row, depth, kids) {
+function projectActions(project, threads) {
+  const on = !isPinned("project", project);
+  actions(project, null, [
+    [on ? "Pin project" : "Unpin project", () => { togglePin("project", project); drawList(); }],
+    ["New session here", () => newSession({cwd: threads[0].cwd}), true],
+  ]);
+}
+
+function rowNode(row, depth, kids, unfolded, context) {
   const node = el("div", "row");
   node.dataset.id = row.id;
   node.style.setProperty("--depth", depth);
   if (open && open.id === row.id) node.setAttribute("aria-current", "true");
-  if (kindOf(row) === "idle") node.classList.add("quiet");
+  if (context || kindOf(row) === "idle") node.classList.add("quiet");
   const title = el("span", "row-title", row.title || "Untitled session");
   const meta = el("span", "row-time", ago(row.last_time));
   node.title = `${row.title || "Untitled session"} · ${stateOf(row)[0]}`;
-  node.append(dot(row), title);
+  node.append(dot(row));
+  if (isPinned("session", row.id)) node.append(el("span", "pin", "📌"));
+  node.append(title);
   if (kids) {
-    const shown = expanded.has(row.id);
-    const toggle = el("button", "count", `${shown ? "▾" : "▸"} ⑂ ${kids}`);
+    const toggle = el("button", "count", `${unfolded ? "▾" : "▸"} ⑂ ${kids}`);
     toggle.type = "button";
-    toggle.setAttribute("aria-expanded", String(shown));
-    toggle.setAttribute("aria-label", `${shown ? "Hide" : "Show"} ${kids} threads`);
+    toggle.setAttribute("aria-expanded", String(unfolded));
+    toggle.setAttribute("aria-label", `${unfolded ? "Hide" : "Show"} ${kids} threads`);
     toggle.onclick = event => {
       event.stopPropagation();
-      if (shown) expanded.delete(row.id); else expanded.add(row.id);
+      folds.set(row.id, !unfolded);
       drawList();
     };
     node.append(toggle);
   }
+  if (isSettled(row) && !settledView) node.append(el("span", "row-mark", "settled"));
   node.append(meta);
   node.onclick = () => visit(row.id);
-  return node;
+  node.addEventListener("contextmenu", () => rowActions(row));
+  const on = !isSettled(row);
+  return swipeable(node, {label: on ? "Settle" : "Bring back", act: () => settle(row.id, on), hold: () => rowActions(row)});
+}
+
+/* Settling: hiding a thread in Settled until brought back, as the board's
+   key does.  The list's own update then moves it. */
+async function settle(id, on) {
+  try {
+    const result = await client.command("agents/settle", {id, on});
+    if (result.state !== "applied") { notice("That session is gone."); drawList(); }
+  } catch (err) {
+    notice(err.kind === "unknown-method" ? "This Romacs can't settle from here yet (no agents/settle)."
+      : `Not ${on ? "settled" : "brought back"}: ${err.message}`);
+    drawList();
+  }
+}
+
+// Holding a row (or right-clicking it): its actions.
+function rowActions(row) {
+  const on = !isSettled(row);
+  const pin = isPinned("session", row.id);
+  actions(row.title || "Untitled session", null, [
+    [pin ? "Unpin" : "Pin", () => { togglePin("session", row.id); drawList(); }],
+    [on ? "Settle" : "Bring back", () => settle(row.id, on), true],
+  ]);
+}
+
+/* The actions sheet: a title, a note, and its choices, each [label, fn, primary]. */
+function actions(title, note, choices) {
+  $("row-sheet-title").textContent = title;
+  $("row-sheet-note").textContent = note || "";
+  $("row-sheet-note").hidden = !note;
+  $("row-sheet-actions").replaceChildren(...choices.map(([label, fn, primary]) => {
+    const button = el("button", primary ? "btn primary" : "btn", label);
+    button.type = "button";
+    button.onclick = () => { $("row-sheet").hidden = true; fn(); };
+    return button;
+  }));
+  $("row-sheet").hidden = false;
 }
 
 /* One session, followed */
@@ -177,7 +310,7 @@ function rowNode(row, depth, kids) {
 function visit(id) {
   if (open && open.id === id) return;
   const depth = (window.history.state && window.history.state.depth || 0) + 1;
-  window.history.pushState({id, depth}, "");
+  window.history.pushState({id, depth, settled: settledView}, "");
   follow(id);
 }
 
@@ -192,8 +325,11 @@ function board() {
 }
 
 addEventListener("popstate", event => {
-  const id = event.state && event.state.id;
-  if (id) follow(id); else board();
+  const state = event.state || {};
+  settledView = !!state.settled;
+  if (!state.id) board();
+  else if (open && open.id === state.id) drawList();
+  else follow(state.id);
 });
 
 async function follow(id) {
@@ -634,6 +770,9 @@ $("message").onkeydown = event => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }
 };
 $("new").onclick = () => newSession();
+$("settled").onclick = toggleSettled;
+$("settle-finished").onclick = settleFinished;
+$("row-sheet-cancel").onclick = () => { $("row-sheet").hidden = true; };
 $("start-form").onsubmit = start;
 $("start-cancel").onclick = () => { $("start").hidden = true; };
 linkPickers({provider: $("start-provider"), model: $("start-model"), effort: $("start-effort")});

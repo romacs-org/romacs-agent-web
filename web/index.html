@@ -31,7 +31,12 @@
     <svg><use href="#i-search"/></svg>
     <input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search sessions" enterkeyhint="search">
   </form>
-  <h2 class="label">Projects</h2>
+  <div class="label-row">
+    <h2 id="list-label" class="label">Projects</h2>
+    <span class="grow"></span>
+    <button type="button" id="settle-finished" class="settled-toggle" hidden></button>
+    <button type="button" id="settled" class="settled-toggle" hidden></button>
+  </div>
   <nav id="rows" aria-label="Sessions"></nav>
 </aside>
 
@@ -103,6 +108,18 @@
       <button id="switch-go" class="btn primary">Apply</button>
     </div>
   </form>
+</div>
+
+<div id="row-sheet" class="sheet" hidden>
+  <div class="sheet-card">
+    <h2 id="row-sheet-title"></h2>
+    <p id="row-sheet-note" class="sheet-note" hidden></p>
+    <div class="sheet-actions">
+      <button type="button" id="row-sheet-cancel" class="btn">Cancel</button>
+      <span class="grow"></span>
+      <span id="row-sheet-actions" class="sheet-choices"></span>
+    </div>
+  </div>
 </div>
 
 <p id="connection" role="status"></p>
