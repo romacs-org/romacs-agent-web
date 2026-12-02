@@ -93,17 +93,53 @@ function drawList() {
   const order = (a, b) => (URGENT[kindOf(a)] ?? 9) - (URGENT[kindOf(b)] ?? 9) || (b.last_time || 0) - (a.last_time || 0);
   const folded = query.toLowerCase();
   const shown = folded
-    ? all.filter(row => (row.title || "").toLowerCase().includes(folded) || row.id === query).sort(order)
+    ? all.filter(row => `${row.title || ""} ${projectOf(row)}`.toLowerCase().includes(folded) || row.id === query).sort(order)
     : all.filter(row => !row.parent || !rows.has(row.parent)).sort(order);
+  // Per project, as the Romacs board groups them: a project ranks by its
+  // most urgent, then newest, thread.
+  const projects = new Map();
+  for (const row of shown.slice(0, 300)) {
+    const project = projectOf(row);
+    if (!projects.has(project)) projects.set(project, []);
+    projects.get(project).push(row);
+  }
   const nodes = [];
   const add = (row, depth) => {
     const kids = folded ? [] : (children.get(row.id) || []).sort(order);
     nodes.push(rowNode(row, depth, kids.length));
     if (expanded.has(row.id)) for (const kid of kids) add(kid, depth + 1);
   };
-  for (const row of shown.slice(0, 300)) add(row, 0);
+  for (const [project, threads] of projects) {
+    nodes.push(projectNode(project, threads));
+    for (const row of threads) add(row, 0);
+  }
   if (!nodes.length) nodes.push(el("p", "empty", rows.size ? "No matching sessions." : "Loading sessions…"));
   $("rows").replaceChildren(...nodes);
+}
+
+/* A project: the directory its sessions run in, as the board names it. */
+const projectOf = row => (row.cwd || "~").replace(/\/+$/, "").replace(/^\/home\/[^/]+/, "~") || "/";
+
+function projectNode(project, threads) {
+  const node = el("div", "project");
+  node.title = project;
+  node.append(el("span", "project-name", project.split("/").pop() || project), el("span", "project-path", project));
+  // The board's rollup: how many threads want the user, failed, or work.
+  for (const kind of Object.keys(URGENT)) {
+    const count = threads.filter(row => kindOf(row) === kind).length;
+    if (!count) continue;
+    const mark = el("span", "dot");
+    mark.dataset.kind = kind;
+    const tally = el("span", "tally", String(count));
+    tally.prepend(mark);
+    node.append(tally);
+  }
+  const add = el("button", "count", "+");
+  add.type = "button";
+  add.setAttribute("aria-label", `New session in ${project}`);
+  add.onclick = () => newSession({cwd: threads[0].cwd});
+  node.append(add);
+  return node;
 }
 
 function rowNode(row, depth, kids) {

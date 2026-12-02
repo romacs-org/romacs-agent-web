@@ -127,6 +127,15 @@ button:disabled { opacity: 0.4; cursor: default; }
   color: rgb(245 245 245 / 88%);
   cursor: pointer;
 }
+.project {
+  display: flex; align-items: center; gap: 0.5rem;
+  min-height: 2.25rem; margin-top: 0.75rem; padding: 0 0.375rem 0 0.625rem;
+  font-size: 0.8125rem;
+}
+.project:first-child { margin-top: 0; }
+.project-name { flex: none; font-weight: 600; color: var(--foreground); }
+.project-path { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.75rem; color: var(--idle); }
+.tally { display: inline-flex; align-items: center; gap: 0.25rem; flex: none; font-size: 0.75rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .row.quiet { color: var(--muted-foreground); }
 .row:hover { background: var(--accent); color: var(--foreground); }
 .row[aria-current] { background: var(--accent-strong); color: var(--foreground); }
