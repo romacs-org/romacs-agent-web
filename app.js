@@ -3,6 +3,10 @@ const el = id => document.getElementById(id);
 const PAGE = 40;
 let offset = 0, query = "", current = "", listVersion = 0, threadVersion = 0;
 let busy = false, submission = null, before = null, expanded = false, createRequestId;
+/* Sent messages Romacs has accepted but not yet saved, per session. Each is
+   dropped once a turn newer than the one saved before it was sent appears. */
+const pending = new Map();
+let newest = 0;
 
 /* Formatting */
 const stamp = t => t ? new Date(t * 1000).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"}) : "Time unavailable";
@@ -102,6 +106,11 @@ async function openThread(id, older = false) {
   before = data.older;
   el("older").hidden = before === null;
   const incoming = document.createDocumentFragment();
+  if (!older) {
+    newest = Math.max(0, ...data.events.map(event => event[1] || 0));
+    const waiting = (pending.get(id) || []).filter(item => newest <= item.after);
+    if (waiting.length) pending.set(id, waiting); else pending.delete(id);
+  }
   for (const [role, time, text] of data.events) {
     const item = node("article", "", role === "input" ? "msg user" : "msg agent");
     item.append(node("p", text), node("time", stamp(time)));
@@ -112,7 +121,12 @@ async function openThread(id, older = false) {
     scrollTo(0, previousPosition + document.documentElement.scrollHeight - previousHeight);
   } else {
     expanded = false;
-    if (!data.events.length) incoming.append(node("p", "No recent conversation text.", "empty"));
+    for (const item of pending.get(id) || []) {
+      const bubble = node("article", "", "msg user pending");
+      bubble.append(node("p", item.text), node("time", "Sent · appears here once Romacs saves the turn"));
+      incoming.append(bubble);
+    }
+    if (!incoming.childNodes.length) incoming.append(node("p", "No recent conversation text.", "empty"));
     el("events").replaceChildren(incoming);
     if (follow) scrollTo(0, document.documentElement.scrollHeight);
   }
@@ -139,6 +153,7 @@ async function submit() {
   try {
     await request("/send", submission);
     submission = null;
+    pending.set(current, [...(pending.get(current) || []), {text:message, after:newest}]);
     if (el("message").value === message) el("message").value = "";
     let status = "Accepted by Romacs. Delivery may be queued.";
     try { await openThread(current); }

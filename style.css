@@ -176,6 +176,7 @@ button:disabled { opacity: 0.4; cursor: default; }
   background: var(--message-surface);
 }
 .msg.user time { padding-right: 0.25rem; }
+.msg.pending p { opacity: 0.6; }
 .msg.agent p { line-height: 1.65; }
 
 /* Composer */
