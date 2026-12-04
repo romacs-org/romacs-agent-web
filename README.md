@@ -1,10 +1,13 @@
-# Romacs on the phone
+# romacs-agent-web
 
-A web client for Romacs agent sessions that mirrors the Romacs agent chat:
-live streaming text, thinking, tool calls, subagents and child threads,
-approvals, and the composer.  It speaks the Romacs agents protocol
-(`romacs-agents/1`, `doc/agent-protocol.org` in Romacs) directly from the
-browser.
+Romacs agents on the go.  The goal is to follow, answer and start your
+Romacs agent sessions from a phone or any browser, away from the editor.
+
+It mirrors the Romacs agent chat: live streaming text, thinking, tool
+calls, subagents and child threads, approvals, and the composer.  It
+speaks the Romacs agents protocol (`romacs-agents/1`,
+`doc/agent-protocol.org` in Romacs) directly from the browser, reached
+over your Tailscale network.
 
 ```
 phone ──https──▶ tailscale serve ──▶ server.py ──/agents──▶ romacs-relay ──▶ Romacs agents service
