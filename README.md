@@ -20,7 +20,8 @@ phone ──https──▶ tailscale serve ──▶ server.py ──/agents─�
   `~/.config/romacs/relay.json` (`{"allow": ["LOGIN"]}`), then bridges the
   WebSocket to the agents service.
 - `web/`: the client.  `protocol.js` is the connection, `app.js` the
-  session list and followed session, `chat.js` draws events as
+  session list and followed session, `draft.js` the new-session view
+  (t3code's draft thread), `chat.js` draws events as
   `romacs-agent-log.el` does, `rows.js` is `romacs-agent-rows.el`'s tool
   rows, and `markdown.js` renders assistant text.
 

@@ -6,9 +6,10 @@ import {connect, uuid} from "./protocol.js";
 import {URGENT, stateOf, kindOf, isSettled, buildListView} from "./list.js";
 import {Chat} from "./chat.js";
 import {toolRow} from "./rows.js";
-import {loadProviders, modelLabel, fillProviders, fillModels, fillEfforts, linkPickers} from "./models.js";
+import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from "./models.js";
 import {swipeable, whenStill} from "./swipe.js";
 import {pinned as isPinned, togglePin} from "./pins.js";
+import {makeDraft} from "./draft.js";
 
 const $ = id => document.getElementById(id);
 function el(tag, className, text) {
@@ -276,10 +277,7 @@ function visit(id) {
 }
 
 function board() {
-  if (open) client.request("agents/session.close", {id: open.id}).catch(() => {});
-  open = null;
-  generation++;
-  chat.reset();
+  leaveSession();
   document.body.dataset.view = "list";
   drawList();
   scrollTo(0, 0);
@@ -288,7 +286,8 @@ function board() {
 addEventListener("popstate", event => {
   const state = event.state || {};
   settledView = !!state.settled;
-  if (!state.id) board();
+  if (state.draft) draft();
+  else if (!state.id) board();
   else if (open && open.id === state.id) drawList();
   else follow(state.id);
 });
@@ -635,48 +634,31 @@ async function switchModel(event) {
   }
 }
 
-/* Starting a session */
-async function newSession(from) {
-  const sheet = $("start");
-  sheet.hidden = false;
-  fillProviders($("start-provider"), from ? from.provider : "");
-  $("start-model").dataset.provider = "";
-  fillModels($("start-model"), $("start-provider").value, from ? from.model : "");
-  fillEfforts($("start-effort"), $("start-provider").value, $("start-model").value, from ? from.effort : "");
-  const select = $("project");
-  select.replaceChildren(el("option", null, "Loading projects…"));
-  try {
-    const reply = await client.paged("agents/projects.list", {}, "projects");
-    const projects = (reply.projects || []).sort((a, b) => (b.last_time || 0) - (a.last_time || 0));
-    select.replaceChildren(...projects.map(project => {
-      const option = el("option", null, project.cwd.replace(/^\/home\/[^/]+/, "~"));
-      option.value = project.cwd;
-      option.selected = !!from && project.cwd === from.cwd;
-      return option;
-    }));
-  } catch (err) {
-    select.replaceChildren(el("option", null, "Could not list projects"));
-  }
-  $("prompt").focus();
+/* Starting a session: the draft view, a step of history like a session */
+const showDraft = makeDraft({client, isPinned, notice, started: id => {
+  window.history.replaceState({id, depth: window.history.state.depth, settled: settledView}, "");
+  follow(id);
+}});
+
+function leaveSession() {
+  if (open) client.request("agents/session.close", {id: open.id}).catch(() => {});
+  open = null;
+  generation++;
+  chat.reset();
 }
 
-async function start(event) {
-  event.preventDefault();
-  const cwd = $("project").value, prompt = $("prompt").value.trim();
-  if (!cwd) return;
-  $("start-go").disabled = true;
-  try {
-    const choice = {provider: $("start-provider").value, model: $("start-model").value, effort: $("start-effort").value};
-    for (const key in choice) if (!choice[key]) delete choice[key];
-    const result = await client.command("agents/start", {cwd, ...choice, ...(prompt ? {prompt} : {})});
-    $("start").hidden = true;
-    $("prompt").value = "";
-    if (result.id) visit(result.id);
-  } catch (err) {
-    notice(`Not started: ${err.message}`);
-  } finally {
-    $("start-go").disabled = false;
-  }
+function newSession(from) {
+  const state = window.history.state || {};
+  const step = {draft: true, depth: state.draft ? state.depth : (state.depth || 0) + 1, settled: settledView};
+  if (state.draft) window.history.replaceState(step, ""); else window.history.pushState(step, "");
+  draft(from);
+}
+
+function draft(from) {
+  leaveSession();
+  document.body.dataset.view = "draft";
+  drawList();
+  showDraft(from);
 }
 
 /* Small things */
@@ -704,10 +686,12 @@ setInterval(() => { if (!document.hidden) for (const node of document.querySelec
 } }, 30000);
 
 // The arrow goes to the board, back past every session opened since.
-$("back").onclick = () => {
+const toBoard = () => {
   const depth = window.history.state && window.history.state.depth;
   if (depth) window.history.go(-depth); else board();
 };
+$("back").onclick = toBoard;
+$("draft-back").onclick = toBoard;
 $("earlier").onclick = () => earlier().catch(err => notice(err.message));
 $("search").onsubmit = event => event.preventDefault();
 $("query").oninput = () => { query = $("query").value.trim(); drawList(); };
@@ -740,9 +724,6 @@ $("new").onclick = () => newSession();
 $("settled").onclick = toggleSettled;
 $("settle-finished").onclick = settleFinished;
 $("row-sheet-cancel").onclick = () => { $("row-sheet").hidden = true; };
-$("start-form").onsubmit = start;
-$("start-cancel").onclick = () => { $("start").hidden = true; };
-linkPickers({provider: $("start-provider"), model: $("start-model"), effort: $("start-effort")});
 linkPickers({model: $("switch-model"), effort: $("switch-effort")});
 $("model").onclick = chooseModel;
 $("switch-form").onsubmit = switchModel;

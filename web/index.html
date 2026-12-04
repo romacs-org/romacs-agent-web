@@ -42,7 +42,7 @@
 
 <main id="thread">
   <header class="bar">
-    <button id="back" class="icon" aria-label="Back to sessions"><svg><use href="#i-back"/></svg></button>
+    <button id="back" class="icon back" aria-label="Back to sessions"><svg><use href="#i-back"/></svg></button>
     <div class="heading">
       <h1 id="title"></h1>
       <p id="meta"></p>
@@ -54,12 +54,12 @@
       <div id="events" class="log"></div>
     </div>
   </div>
-  <form id="composer">
+  <form id="composer" class="composer">
     <div id="activity" class="activity"></div>
     <div id="pending"></div>
     <div id="queue"></div>
     <div class="composer-card">
-      <textarea id="message" rows="1" maxlength="100000" aria-label="Message" placeholder="Message Romacs…" enterkeyhint="enter"></textarea>
+      <textarea id="message" class="prompt" rows="1" maxlength="100000" aria-label="Message" placeholder="Message Romacs…" enterkeyhint="enter"></textarea>
       <div class="composer-tools">
         <button type="button" id="model" class="chip" aria-label="Model"></button>
         <button id="send" class="send" data-mode="send" aria-label="Send" title="Send · hold to queue"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
@@ -68,26 +68,48 @@
   </form>
 </main>
 
+<main id="draft">
+  <header class="bar">
+    <button id="draft-back" class="icon back" aria-label="Back to sessions"><svg><use href="#i-back"/></svg></button>
+    <div class="heading"><h1 class="bar-title">New session</h1></div>
+  </header>
+  <div class="draft-center">
+    <h2 class="draft-hero">What should we work on in <span class="nowrap"><button type="button" id="draft-project" class="draft-project">a project</button>?</span></h2>
+    <form id="draft-composer" class="composer">
+      <div class="composer-card">
+        <textarea id="draft-message" class="prompt" rows="1" maxlength="100000" aria-label="First message" placeholder="Ask Romacs anything…" enterkeyhint="enter"></textarea>
+        <div class="composer-tools">
+          <button type="button" id="draft-model" class="chip" aria-label="Model"></button>
+          <button id="draft-send" class="send" aria-label="Start"><svg class="i-send"><use href="#i-up"/></svg></button>
+        </div>
+      </div>
+    </form>
+  </div>
+</main>
+
 <section class="empty-main">
   <span class="brand-mark big">R</span>
   <p>Select a session, or start a new one.</p>
 </section>
 
-<div id="start" class="sheet" hidden>
-  <form id="start-form" class="sheet-card">
-    <h2>New session</h2>
-    <label for="project">Project</label>
-    <select id="project"></select>
+<div id="projects" class="sheet" hidden>
+  <div class="sheet-card picker">
+    <input id="project-query" type="search" aria-label="Search projects" placeholder="Search projects…" enterkeyhint="search">
+    <div id="project-list" class="picker-list"></div>
+  </div>
+</div>
+
+<div id="draft-models" class="sheet" hidden>
+  <form id="draft-models-form" class="sheet-card">
+    <h2>Model</h2>
     <div class="pickers">
-      <div><label for="start-provider">Harness</label><select id="start-provider"></select></div>
-      <div><label for="start-model">Model</label><select id="start-model"></select></div>
-      <div><label for="start-effort">Effort</label><select id="start-effort"></select></div>
+      <div><label for="draft-provider">Harness</label><select id="draft-provider"></select></div>
+      <div><label for="draft-model-id">Model</label><select id="draft-model-id"></select></div>
+      <div><label for="draft-effort">Effort</label><select id="draft-effort"></select></div>
     </div>
-    <label for="prompt">First message</label>
-    <textarea id="prompt" rows="4" placeholder="Optional"></textarea>
     <div class="sheet-actions">
-      <button type="button" id="start-cancel" class="btn">Cancel</button>
-      <button id="start-go" class="btn primary">Start</button>
+      <button type="button" id="draft-models-cancel" class="btn">Cancel</button>
+      <button class="btn primary">Done</button>
     </div>
   </form>
 </div>
