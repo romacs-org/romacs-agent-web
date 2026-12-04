@@ -30,3 +30,7 @@ sudo tailscale serve --bg --https=443 unix:$XDG_RUNTIME_DIR/romacs-tailnet/http.
 
 Open `https://HOST.TAILNET.ts.net/` on a device signed into Tailscale as an
 allowed login.  It installs as an app from the browser menu.
+
+## License
+
+GPL-3.0-or-later; see `LICENSE`.
