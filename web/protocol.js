@@ -23,6 +23,7 @@ export function connect({onWelcome, onNotify, onState}) {
   function open() {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     socket = new WebSocket(`${scheme}//${location.host}/agents`);
+    let failed = false;
     onState("connecting");
     socket.onopen = async () => {
       try {
@@ -34,6 +35,7 @@ export function connect({onWelcome, onNotify, onState}) {
         onState("open");
         onWelcome(welcome);
       } catch (err) {
+        failed = true;
         onState("failed", err);
         socket.close();
       }
@@ -53,7 +55,7 @@ export function connect({onWelcome, onNotify, onState}) {
       for (const {reject} of waiting.values()) reject(new RpcError({message: "disconnected", data: {kind: "disconnected"}}));
       waiting.clear();
       if (closed) return;
-      onState("closed");
+      if (!failed) onState("closed");
       retry = setTimeout(open, delay);
       delay = Math.min(delay * 2, 10000);
     };

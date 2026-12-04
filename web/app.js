@@ -3,6 +3,7 @@
 // (romacs-agent-client.el) mirrors it.
 
 import {connect, uuid} from "./protocol.js";
+import {URGENT, stateOf, kindOf, isSettled, buildListView} from "./list.js";
 import {Chat} from "./chat.js";
 import {toolRow} from "./rows.js";
 import {loadProviders, modelLabel, fillProviders, fillModels, fillEfforts, linkPickers} from "./models.js";
@@ -16,18 +17,6 @@ function el(tag, className, text) {
   if (text != null) node.textContent = text;
   return node;
 }
-
-/* Session states, as the Romacs board says them (romacs-agent-ui.el). */
-const STATES = {
-  approval: ["Needs approval", "you"], question: ["Asks you", "you"], failed: ["Failed", "failed"],
-  working: ["Working", "working"], waiting: ["Waiting on its workers", "working"], watching: ["Waiting on job", "working"],
-  completed: ["Completed", "done"], idle: ["Idle", "idle"], detached: ["Detached", "idle"],
-  unstarted: ["Never started", "failed"], ended: ["Ended", "idle"], history: ["History", "idle"], settled: ["Settled", "idle"],
-};
-const URGENT = {you: 0, failed: 1, working: 2};
-const stateOf = row => STATES[row.key] || [row.state || "Idle", "idle"];
-const kindOf = row => stateOf(row)[1];
-const isSettled = row => row.key === "settled";
 
 function ago(t) {
   if (!t) return "";
@@ -47,7 +36,7 @@ function dot(row) {
 
 /* State */
 const rows = new Map();          // id -> row
-let list = {revision: null, generation: null};
+let list = {status: "loading", error: null, revision: null, generation: null, seq: 0};
 let open = null;                 // the followed session
 let generation = 0;              // raised by each follow, so a stale reply is dropped
 let query = "";
@@ -56,27 +45,47 @@ const chat = new Chat($("events"));
 
 const client = connect({onWelcome: welcome, onNotify: notify, onState: connectionState});
 
-function connectionState(state) {
+function connectionState(state, err) {
   document.body.dataset.connection = state;
-  $("connection").textContent = {connecting: "Connecting to Romacs…", closed: "Reconnecting…", failed: "Romacs refused the connection"}[state] || "";
+  const failed = err && err.message ? `Romacs refused the connection: ${err.message}` : "Romacs refused the connection";
+  $("connection").textContent = {connecting: "Connecting to Romacs…", closed: "Reconnecting…", failed}[state] || "";
 }
 
 async function welcome(reply) {
-  if (reply.server.generation !== list.generation) list = {revision: null, generation: reply.server.generation};
+  if (reply.server.generation !== list.generation) {
+    list = {...list, revision: null, generation: reply.server.generation};
+  }
+  loadProviders(client).then(() => { if (open) drawHeader(); }).catch(() => {});
   await watch();
   if (open) follow(open.id);
   else if (window.history.state && window.history.state.id) follow(window.history.state.id);
-  loadProviders(client).then(() => { if (open) drawHeader(); }).catch(() => {});
 }
 
 /* The list */
 async function watch() {
+  const mine = ++list.seq;
+  if (list.status !== "ready") {
+    list.status = "loading";
+    list.error = null;
+    drawList();
+  }
   const params = list.revision != null ? {since: list.revision, generation: list.generation} : {};
-  const reply = await client.paged("agents/sessions.watch", params, "rows");
-  if (reply.reset || list.revision == null) rows.clear();
-  applyRows(reply.rows, reply.removed);
-  list.revision = reply.revision;
-  drawList();
+  try {
+    const reply = await client.paged("agents/sessions.watch", params, "rows");
+    if (mine !== list.seq) return;
+    if (reply.reset || list.revision == null) rows.clear();
+    applyRows(reply.rows, reply.removed);
+    list.revision = reply.revision;
+    list.status = "ready";
+    list.error = null;
+    drawList();
+  } catch (err) {
+    if (mine !== list.seq) return;
+    list.status = "error";
+    list.error = err.message || "Request failed";
+    if (rows.size) notice(`Could not refresh sessions: ${list.error}`);
+    drawList();
+  }
 }
 
 function applyRows(changed = [], removed = []) {
@@ -86,76 +95,41 @@ function applyRows(changed = [], removed = []) {
 
 function drawList() { whenStill(paintList); }
 
+function errorBox(headline, detail, onRetry) {
+  const box = el("div", "empty empty-error");
+  box.append(el("p", null, headline));
+  if (detail) box.append(el("p", "empty-detail", detail));
+  const retry = el("button", "btn", "Retry");
+  retry.type = "button";
+  retry.onclick = onRetry;
+  box.append(retry);
+  return box;
+}
+
+function emptyListNode() {
+  if (list.status === "error" && !rows.size) return errorBox("Could not load sessions.", list.error, () => watch());
+  if (list.status === "loading" && !rows.size) return el("p", "empty", "Loading sessions…");
+  if (query) return el("p", "empty", "No matching sessions.");
+  return el("p", "empty", settledView ? "Nothing is settled." : "No sessions.");
+}
+
 function paintList() {
-  const all = [...rows.values()];
-  const children = new Map();
-  for (const row of all) {
-    if (row.parent && rows.has(row.parent)) {
-      if (!children.has(row.parent)) children.set(row.parent, []);
-      children.get(row.parent).push(row);
+  const view = buildListView(rows, {query, settledView, isPinned, isOpen});
+  finished = view.finished;
+  const nodes = [];
+  for (const {project, threads, items} of view.projects) {
+    nodes.push(projectNode(project, threads));
+    for (const {row, depth, kidCount, unfolded, context} of items) {
+      nodes.push(rowNode(row, depth, kidCount, unfolded, context));
     }
   }
-  const order = (a, b) => isPinned("session", b.id) - isPinned("session", a.id)
-    || (URGENT[kindOf(a)] ?? 9) - (URGENT[kindOf(b)] ?? 9) || (b.last_time || 0) - (a.last_time || 0);
-  // As the board marks them: a thread shows when it is in the section
-  // shown, settled or not ("own"), or, dim, for one under it that shows.
-  const marks = new Map();
-  const mark = row => {
-    if (marks.has(row.id)) return marks.get(row.id);
-    marks.set(row.id, null);
-    let under = false;
-    for (const kid of children.get(row.id) || []) if (mark(kid)) under = true;
-    const value = isSettled(row) === settledView ? "own" : under ? "context" : null;
-    marks.set(row.id, value);
-    return value;
-  };
-  // A settled thread shown only to reach its threads is not drawn: they
-  // take its place (the board's hidden context).
-  const hidden = row => marks.get(row.id) === "context" && row.settled_seq === -1;
-  const kidsOf = row => (children.get(row.id) || []).filter(kid => marks.get(kid.id))
-    .flatMap(kid => hidden(kid) ? kidsOf(kid) : [kid]);
-  const folded = query.toLowerCase();
-  // A search finds every thread, settled ones marked so.
-  // Each shown root with its project (a hidden root's threads keep its).
-  const shown = (folded
-    ? all.filter(row => `${row.title || ""} ${projectOf(row)}`.toLowerCase().includes(folded) || row.id === query)
-      .map(row => [row, projectOf(row)])
-    : all.filter(row => (!row.parent || !rows.has(row.parent)) && mark(row))
-      .flatMap(row => hidden(row) ? kidsOf(row).map(kid => [kid, projectOf(row)]) : [[row, projectOf(row)]]))
-    .sort(([a], [b]) => order(a, b));
-  // Per project, as the Romacs board groups them: pinned projects first,
-  // then each by its most urgent, then newest, thread.
-  const projects = new Map();
-  for (const [row, project] of shown.slice(0, 300)) {
-    if (!projects.has(project)) projects.set(project, []);
-    projects.get(project).push(row);
-  }
-  const ranked = [...projects].sort(([a], [b]) => isPinned("project", b) - isPinned("project", a));
-  const nodes = [];
-  finished = [];
-  const add = (row, depth) => {
-    const kids = folded ? [] : kidsOf(row).sort(order);
-    const context = !folded && marks.get(row.id) === "context";
-    if (!context && isFinished(row)) finished.push(row);
-    const unfolded = kids.length > 0 && (context || isOpen(row, kids));
-    nodes.push(rowNode(row, depth, kids.length, unfolded, context));
-    if (unfolded) for (const kid of kids) add(kid, depth + 1);
-    else if (!settledView) collectFinished(kids, kidsOf, marks);
-  };
-  for (const [project, threads] of ranked) {
-    nodes.push(projectNode(project, threads));
-    for (const row of threads) add(row, 0);
-  }
-  if (!nodes.length) nodes.push(el("p", "empty", !rows.size ? "Loading sessions…" : folded ? "No matching sessions."
-    : settledView ? "Nothing is settled." : "No sessions."));
+  if (!nodes.length) nodes.push(emptyListNode());
   $("rows").replaceChildren(...nodes);
-  const settled = all.filter(isSettled).length;
   $("list-label").textContent = settledView ? "Settled" : "Projects";
-  $("settled").textContent = settledView ? "‹ Active" : `Settled ${settled}`;
-  $("settled").hidden = !settledView && !settled;
-  const sweep = settledView || folded ? [] : finished;
-  $("settle-finished").textContent = `Settle finished ${sweep.length}`;
-  $("settle-finished").hidden = !sweep.length;
+  $("settled").textContent = settledView ? "‹ Active" : `Settled ${view.settledCount}`;
+  $("settled").hidden = !settledView && !view.settledCount;
+  $("settle-finished").textContent = `Settle finished ${finished.length}`;
+  $("settle-finished").hidden = !finished.length;
 }
 
 /* Folds: as the user left a thread, else shut.  (The board opens one
@@ -164,17 +138,7 @@ function paintList() {
 const folds = new Map();  // id -> true (open) or false (closed)
 const isOpen = (row, kids) => kids.length > 0 && (folds.get(row.id) ?? false);
 
-/* Finished: nothing going on, not settled, not pinned: what "Settle
-   finished" (the board's) sweeps, folded threads included. */
 let finished = [];
-const isFinished = row => !(kindOf(row) in URGENT) && !isSettled(row) && !isPinned("session", row.id);
-
-function collectFinished(threads, kidsOf, marks) {
-  for (const row of threads) {
-    if (marks.get(row.id) === "own" && isFinished(row)) finished.push(row);
-    collectFinished(kidsOf(row), kidsOf, marks);
-  }
-}
 
 function settleFinished() {
   const sweep = finished.slice();
@@ -198,9 +162,6 @@ function toggleSettled() {
   drawList();
   scrollTo(0, 0);
 }
-
-/* A project: the directory its sessions run in, as the board names it. */
-const projectOf = row => (row.cwd || "~").replace(/\/+$/, "").replace(/^\/home\/[^/]+/, "~") || "/";
 
 function projectNode(project, threads) {
   const node = el("div", "project");
@@ -360,7 +321,9 @@ async function follow(id) {
     open.held = [];
     for (const [method, params] of held) sessionNotice(method, params);
   } catch (err) {
-    if (mine === generation) notice(err.message);
+    if (mine !== generation) return;
+    notice(err.message);
+    if (!open.units.length) $("events").replaceChildren(errorBox("Could not open session.", err.message, () => follow(id)));
   }
 }
 
@@ -413,7 +376,7 @@ function drawHeader() {
 /* Notifications */
 function notify(method, params) {
   if (method === "agents/sessions.changed") {
-    if (params.stale || list.revision == null || params.revision !== list.revision + 1) return watch().catch(() => {});
+    if (params.stale || list.revision == null || params.revision !== list.revision + 1) return watch();
     applyRows(params.rows, params.removed);
     list.revision = params.revision;
     if (open && (params.rows || []).some(row => row.parent === open.id)) drawActivity();
@@ -730,7 +693,11 @@ const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.c
 let pinned = true;
 scroller.addEventListener("scroll", () => { pinned = nearBottom(); }, {passive: true});
 addEventListener("resize", () => { if (open && pinned) toEnd(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) client.wake(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  client.wake();
+  if (list.status === "error") watch();
+});
 setInterval(() => { if (!document.hidden) for (const node of document.querySelectorAll(".row-time")) {
   const row = rows.get(node.parentElement.dataset.id);
   if (row) node.textContent = ago(row.last_time);
@@ -785,3 +752,5 @@ $("switch-new").onclick = () => {
   $("switch").hidden = true;
   newSession(row && {cwd: row.cwd, provider: row.provider, model: row.model, effort: row.effort});
 };
+
+drawList();
