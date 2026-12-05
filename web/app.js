@@ -10,6 +10,7 @@ import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from ".
 import {swipeable, whenStill} from "./swipe.js";
 import {pinned as isPinned, togglePin} from "./pins.js";
 import {makeDraft} from "./draft.js";
+import {loadHistory, mergeOpenedSession} from "./session.js";
 
 const $ = id => document.getElementById(id);
 function el(tag, className, text) {
@@ -296,7 +297,8 @@ async function follow(id) {
   const mine = ++generation;
   if (open && open.id !== id) client.request("agents/session.close", {id: open.id}).catch(() => {});
   const fresh = !open || open.id !== id;
-  open = {id, seq: 0, units: [], from: null, held: [], pulling: true, pending: new Map(), queue: [], row: rows.get(id) || null};
+  const prev = fresh ? null : open;
+  open = {id, seq: 0, units: [], from: null, held: [], pulling: true, pending: new Map(), queue: [], row: rows.get(id) || null, historyUnsupported: false};
   document.body.dataset.view = "thread";
   if (fresh) { $("message").value = ""; chat.reset(); }
   drawHeader();
@@ -307,13 +309,10 @@ async function follow(id) {
     open.row = reply.row || open.row;
     for (const request of reply.pending || []) open.pending.set(request.handle.id, request);
     open.queue = reply.queue || [];
-    const history = await readHistory({id, upto: reply.cursor.seq, turns: 3});
+    const history = await loadHistory(readHistory, {id, upto: reply.cursor.seq, turns: 3});
     if (mine !== generation) return;
     if (history.reset) return follow(id);
-    open.cursor = reply.cursor;
-    open.units = history.units;
-    open.from = history.from;
-    open.seq = reply.cursor.seq;
+    Object.assign(open, mergeOpenedSession(prev, reply, history));
     redraw(true);
     const held = open.held;
     open.pulling = false;
@@ -334,9 +333,14 @@ async function earlier() {
   if (!open || open.from == null) return;
   const mine = generation;
   const first = open.units.length ? open.units[0].seq : open.seq + 1;
-  const history = await readHistory({id: open.id, upto: first - 1, turns: 3});
+  const history = await loadHistory(readHistory, {id: open.id, upto: first - 1, turns: 3});
   if (mine !== generation) return;
   if (history.reset) return follow(open.id);
+  if (history.unsupported) {
+    open.from = null;
+    $("earlier").hidden = true;
+    return;
+  }
   const height = scroller.scrollHeight, top = scroller.scrollTop;
   open.units = [...history.units, ...open.units];
   open.from = history.from;
@@ -346,6 +350,7 @@ async function earlier() {
 
 function redraw(toBottom) {
   chat.reset();
+  if (open.historyUnsupported) chat.note({}, "History isn't served for this session — showing live events.");
   for (const unit of open.units) for (const event of unit.events) chat.draw(event);
   $("earlier").hidden = open.from == null;
   drawHeader();
