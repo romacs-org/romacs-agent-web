@@ -88,6 +88,8 @@ export class Chat {
   draw(event) {
     switch (event.type) {
       case "input": return this.input(event);
+      case "incoming": return this.input(event);
+      case "arrival": return this.incoming(event, event.from || "a session", event.state, event.text || event.full || "");
       case "delta": return event.text && this.streamText(event, "text");
       case "thinking": return event.text && this.streamText(event, "thinking");
       case "message-end": return this.closeStream();
