@@ -48,7 +48,7 @@
   <header class="bar">
     <button id="back" class="icon back" aria-label="Back to sessions"><svg><use href="#i-back"/></svg></button>
     <div class="heading">
-      <h1 id="title"></h1>
+      <h1 id="title" class="title-edit" role="button" tabindex="0" title="Click to rename"></h1>
       <p id="meta"></p>
     </div>
   </header>
@@ -137,6 +137,17 @@
       <span class="grow"></span>
       <button type="button" id="switch-cancel" class="btn">Cancel</button>
       <button id="switch-go" class="btn primary">Apply</button>
+    </div>
+  </form>
+</div>
+
+<div id="rename" class="sheet" hidden>
+  <form id="rename-form" class="sheet-card">
+    <h2>Rename session</h2>
+    <input id="rename-title" type="text" maxlength="120" aria-label="Session title" placeholder="Session title">
+    <div class="sheet-actions">
+      <button type="button" id="rename-cancel" class="btn">Cancel</button>
+      <button id="rename-go" class="btn primary">Save</button>
     </div>
   </form>
 </div>

@@ -204,6 +204,8 @@ body:not([data-view="thread"]) #thread, body:not([data-view="draft"]) #draft { d
 }
 .heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; padding: 0.375rem 0.25rem; }
 #title, .bar-title { font-size: 0.875rem; font-weight: 500; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title-edit { cursor: pointer; border-radius: 0.25rem; }
+.title-edit:hover { text-decoration: underline; text-decoration-color: var(--idle); text-underline-offset: 3px; }
 #meta .dot { width: 0.375rem; height: 0.375rem; }
 #meta .dot[data-state="running"], #meta .dot[data-state="starting"] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--info) 25%, transparent); }
 #meta { display: flex; align-items: center; gap: 0.375rem; font-size: 0.6875rem; color: var(--muted-foreground); line-height: 1.4; }
@@ -502,7 +504,7 @@ pre.full { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radi
 .sheet-card { width: min(100%, 32rem); display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; padding-bottom: max(1rem, env(safe-area-inset-bottom)); border: 1px solid var(--border); border-radius: 1.25rem; background: var(--card); }
 .sheet-card h2 { font-size: 1rem; margin-bottom: 0.25rem; }
 .sheet-card label { font-size: 0.75rem; color: var(--muted-foreground); }
-.sheet-card select, .sheet-card textarea { width: 100%; padding: 0.625rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--muted); color: inherit; font: inherit; font-size: 16px; }
+.sheet-card select, .sheet-card textarea, .sheet-card input[type="text"] { width: 100%; padding: 0.625rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--muted); color: inherit; font: inherit; font-size: 16px; }
 .sheet-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
 .sheet-actions .grow { flex: 1; }
 .sheet-note { font-size: 0.75rem; color: var(--muted-foreground); }

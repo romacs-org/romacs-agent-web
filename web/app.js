@@ -266,9 +266,45 @@ function rowActions(row) {
   const on = !isSettled(row);
   const pin = isPinned("session", row.id);
   actions(row.title || "Untitled session", null, [
+    ["Rename", () => openRename(row)],
     [pin ? "Unpin" : "Pin", () => { togglePin("session", row.id); drawList(); }],
     [on ? "Settle" : "Bring back", () => settle(row.id, on), true],
   ]);
+}
+
+let renaming = null;
+
+function openRename(row) {
+  if (!row) return;
+  renaming = row.id;
+  const input = $("rename-title");
+  input.value = row.title || "";
+  $("rename-go").disabled = !input.value.trim();
+  $("rename").hidden = false;
+  input.focus();
+  input.select();
+}
+
+async function saveRename(event) {
+  event.preventDefault();
+  const id = renaming;
+  const title = $("rename-title").value.trim();
+  if (!id || !title) return;
+  $("rename-go").disabled = true;
+  try {
+    const result = await client.command("agents/rename", {id, title});
+    if (result.state === "applied") {
+      $("rename").hidden = true;
+      renaming = null;
+    } else {
+      notice("That session is gone.");
+    }
+  } catch (err) {
+    notice(err.kind === "unknown-method" ? "This Romacs can't rename from here yet (no agents/rename)."
+      : `Not renamed: ${err.message}`);
+  } finally {
+    $("rename-go").disabled = !$("rename-title").value.trim();
+  }
 }
 
 /* The actions sheet: a title, a note, and its choices, each [label, fn, primary]. */
@@ -761,6 +797,19 @@ $("new").onclick = () => newSession();
 $("settled").onclick = toggleSettled;
 $("settle-finished").onclick = settleFinished;
 $("row-sheet-cancel").onclick = () => { $("row-sheet").hidden = true; };
+$("title").onclick = () => openRename(open && (open.row || rows.get(open.id)));
+$("title").onkeydown = event => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    openRename(open && (open.row || rows.get(open.id)));
+  }
+};
+$("rename-title").oninput = () => { $("rename-go").disabled = !$("rename-title").value.trim(); };
+$("rename-form").onsubmit = saveRename;
+$("rename-cancel").onclick = () => { $("rename").hidden = true; renaming = null; };
+$("rename").addEventListener("click", event => {
+  if (event.target === $("rename")) { $("rename").hidden = true; renaming = null; }
+});
 linkPickers({model: $("switch-model"), effort: $("switch-effort")});
 $("model").onclick = chooseModel;
 $("switch-form").onsubmit = switchModel;
