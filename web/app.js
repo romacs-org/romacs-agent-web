@@ -108,29 +108,41 @@ function errorBox(headline, detail, onRetry) {
   return box;
 }
 
-function emptyListNode() {
+function emptyListNode(settledCount = 0) {
   if (list.status === "error" && !rows.size) return errorBox("Could not load sessions.", list.error, () => watch());
   if (list.status === "loading" && !rows.size) return el("p", "empty", "Loading sessions…");
   if (query) return el("p", "empty", "No matching sessions.");
-  return el("p", "empty", settledView ? "Nothing is settled." : "No sessions.");
+  if (settledView) return el("p", "empty", "Nothing is settled.");
+  return el("p", "empty", settledCount ? "All settled." : "No sessions.");
+}
+
+function drawTallies(counts) {
+  const nodes = [];
+  if (!settledView && !query) {
+    for (const kind of Object.keys(URGENT)) {
+      const count = counts[kind];
+      if (!count) continue;
+      const mark = el("span", "dot");
+      mark.dataset.kind = kind;
+      const tally = el("span", "tally", String(count));
+      tally.prepend(mark);
+      nodes.push(tally);
+    }
+  }
+  $("list-tallies").replaceChildren(...nodes);
 }
 
 function paintList() {
   const view = buildListView(rows, {query, settledView, isPinned, isOpen});
   finished = view.finished;
-  const nodes = [];
-  for (const {project, threads, items} of view.projects) {
-    nodes.push(projectNode(project, threads));
-    for (const {row, depth, kidCount, unfolded, context} of items) {
-      nodes.push(rowNode(row, depth, kidCount, unfolded, context));
-    }
-  }
-  if (!nodes.length) nodes.push(emptyListNode());
+  const nodes = view.items.map(item => rowNode(item));
+  if (!nodes.length) nodes.push(emptyListNode(view.settledCount));
   $("rows").replaceChildren(...nodes);
-  $("list-label").textContent = settledView ? "Settled" : "Projects";
+  $("list-label").textContent = settledView ? "Settled" : "Sessions";
+  drawTallies(view.counts);
   $("settled").textContent = settledView ? "‹ Active" : `Settled ${view.settledCount}`;
   $("settled").hidden = !settledView && !view.settledCount;
-  $("settle-finished").textContent = `Settle finished ${finished.length}`;
+  $("settle-finished").textContent = `Settle ${finished.length}`;
   $("settle-finished").hidden = !finished.length;
 }
 
@@ -165,64 +177,70 @@ function toggleSettled() {
   scrollTo(0, 0);
 }
 
-function projectNode(project, threads) {
-  const node = el("div", "project");
-  node.title = project;
-  if (isPinned("project", project)) node.append(el("span", "pin", "📌"));
-  node.append(el("span", "project-name", project.split("/").pop() || project), el("span", "project-path", project));
-  // The board's rollup: how many threads want the user, failed, or work.
-  for (const kind of Object.keys(URGENT)) {
-    const count = threads.filter(row => kindOf(row) === kind).length;
-    if (!count) continue;
-    const mark = el("span", "dot");
-    mark.dataset.kind = kind;
-    const tally = el("span", "tally", String(count));
-    tally.prepend(mark);
-    node.append(tally);
-  }
-  const add = el("button", "count", "+");
-  add.type = "button";
-  add.setAttribute("aria-label", `New session in ${project}`);
-  add.onclick = event => { event.stopPropagation(); newSession({cwd: threads[0].cwd}); };
-  node.append(add);
-  node.onclick = () => projectActions(project, threads);
-  return node;
+function svgIcon(id) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#${id}`);
+  svg.append(use);
+  return svg;
 }
 
-function projectActions(project, threads) {
-  const on = !isPinned("project", project);
-  actions(project, null, [
-    [on ? "Pin project" : "Unpin project", () => { togglePin("project", project); drawList(); }],
-    ["New session here", () => newSession({cwd: threads[0].cwd}), true],
-  ]);
+function settleButton(row) {
+  const on = !isSettled(row);
+  const button = el("button", "settle-btn");
+  button.type = "button";
+  button.dataset.action = on ? "settle" : "restore";
+  if (on && !(kindOf(row) in URGENT)) button.dataset.ready = "true";
+  button.setAttribute("aria-label", on ? "Settle session" : "Bring back session");
+  button.title = on ? "Settle" : "Bring back";
+  button.append(svgIcon(on ? "i-check" : "i-undo"));
+  button.onclick = event => { event.stopPropagation(); settle(row.id, on); };
+  return button;
 }
 
-function rowNode(row, depth, kids, unfolded, context) {
-  const node = el("div", "row");
+function foldButton(row, kids, unfolded) {
+  const toggle = el("button", "count", `${unfolded ? "▾" : "▸"} ⑂ ${kids}`);
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", String(unfolded));
+  toggle.setAttribute("aria-label", `${unfolded ? "Hide" : "Show"} ${kids} threads`);
+  toggle.onclick = event => {
+    event.stopPropagation();
+    folds.set(row.id, !unfolded);
+    drawList();
+  };
+  return toggle;
+}
+
+function rowNode({row, project, projectLabel, depth, kidCount, unfolded, context}) {
+  const node = el("div", depth ? "row child" : "row todo");
   node.dataset.id = row.id;
   node.style.setProperty("--depth", depth);
   if (open && open.id === row.id) node.setAttribute("aria-current", "true");
   if (context || kindOf(row) === "idle") node.classList.add("quiet");
-  const title = el("span", "row-title", row.title || "Untitled session");
-  const meta = el("span", "row-time", ago(row.last_time));
-  node.title = `${row.title || "Untitled session"} · ${stateOf(row)[0]}`;
+  const [word] = stateOf(row);
+  const status = row.activity ? `${word}: ${row.activity}` : word;
+  node.title = `${row.title || "Untitled session"} · ${project} · ${status}`;
   node.append(dot(row));
-  if (isPinned("session", row.id)) node.append(el("span", "pin", "📌"));
-  node.append(title);
-  if (kids) {
-    const toggle = el("button", "count", `${unfolded ? "▾" : "▸"} ⑂ ${kids}`);
-    toggle.type = "button";
-    toggle.setAttribute("aria-expanded", String(unfolded));
-    toggle.setAttribute("aria-label", `${unfolded ? "Hide" : "Show"} ${kids} threads`);
-    toggle.onclick = event => {
-      event.stopPropagation();
-      folds.set(row.id, !unfolded);
-      drawList();
-    };
-    node.append(toggle);
+  if (depth === 0) {
+    const body = el("div", "row-body");
+    const top = el("div", "row-top");
+    if (isPinned("session", row.id)) top.append(el("span", "pin", "📌"));
+    top.append(el("span", "row-title", row.title || "Untitled session"));
+    const sub = el("div", "row-sub");
+    sub.append(el("span", "row-project", projectLabel));
+    sub.append(el("span", "sep", "·"), el("span", "row-state", isSettled(row) && !settledView ? "Settled" : status));
+    const when = ago(row.last_time);
+    if (when) sub.append(el("span", "sep", "·"), el("span", "row-time", when));
+    body.append(top, sub);
+    node.append(body);
+    if (kidCount) node.append(foldButton(row, kidCount, unfolded));
+    if (!context) node.append(settleButton(row));
+  } else {
+    if (isPinned("session", row.id)) node.append(el("span", "pin", "📌"));
+    node.append(el("span", "row-title", row.title || "Untitled session"));
+    if (kidCount) node.append(foldButton(row, kidCount, unfolded));
+    node.append(el("span", "row-time", ago(row.last_time)));
   }
-  if (isSettled(row) && !settledView) node.append(el("span", "row-mark", "settled"));
-  node.append(meta);
   node.onclick = () => visit(row.id);
   node.addEventListener("contextmenu", () => rowActions(row));
   const on = !isSettled(row);
@@ -686,7 +704,8 @@ document.addEventListener("visibilitychange", () => {
   if (list.status === "error") watch();
 });
 setInterval(() => { if (!document.hidden) for (const node of document.querySelectorAll(".row-time")) {
-  const row = rows.get(node.parentElement.dataset.id);
+  const id = node.closest(".row")?.dataset.id;
+  const row = id && rows.get(id);
   if (row) node.textContent = ago(row.last_time);
 } }, 30000);
 

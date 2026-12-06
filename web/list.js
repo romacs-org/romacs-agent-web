@@ -1,5 +1,5 @@
-// Pure session list projection: state classification, root-owned visibility,
-// search filtering, project grouping, and "settle finished" selection.
+// Pure session todo-list projection: state classification, root-owned visibility,
+// search filtering, project short labels, and "settle finished" selection.
 
 export const STATES = {
   approval: ["Needs approval", "you"], question: ["Asks you", "you"], failed: ["Failed", "failed"],
@@ -20,6 +20,23 @@ export const isLive = row => {
 };
 export const projectOf = row => (row.cwd || "~").replace(/\/+$/, "").replace(/^\/home\/[^/]+/, "~") || "/";
 export const isFinished = (row, isPinned) => !(kindOf(row) in URGENT) && !isSettled(row) && !isPinned("session", row.id);
+
+export function projectLabels(rows) {
+  const paths = new Set(rows.map(projectOf));
+  const bases = new Map();
+  for (const path of paths) {
+    const base = path.split("/").filter(Boolean).pop() || path;
+    bases.set(base, (bases.get(base) || 0) + 1);
+  }
+  const labels = new Map();
+  for (const path of paths) {
+    const parts = path.split("/").filter(Boolean);
+    const base = parts[parts.length - 1] || path;
+    const label = bases.get(base) > 1 && parts.length > 1 ? `${parts[parts.length - 2]}/${base}` : base;
+    labels.set(path, label);
+  }
+  return labels;
+}
 
 const compareRows = isPinned => (a, b) =>
   isPinned("session", b.id) - isPinned("session", a.id)
@@ -66,33 +83,34 @@ function selectRoots(roots, liveUnder, {query, settledView, order}) {
   return entries.sort((a, b) => order(a.row, b.row));
 }
 
-function groupProjects(entries, isPinned) {
-  const projects = new Map();
-  for (const entry of entries) {
-    const project = projectOf(entry.row);
-    if (!projects.has(project)) projects.set(project, []);
-    projects.get(project).push(entry);
-  }
-  return [...projects].sort(([a], [b]) => isPinned("project", b) - isPinned("project", a));
-}
-
 function kidsOf(row, context, children, liveUnder, order) {
   const kids = children.get(row.id) || [];
   const visible = context ? kids.filter(kid => isLive(kid) || liveUnder.get(kid.id)) : kids;
   return [...visible].sort(order);
 }
 
-function flattenEntry(entry, {folded, children, liveUnder, order, isOpen}, out) {
+function flattenEntry(entry, {folded, children, liveUnder, labels, order, isOpen}, out) {
   const seen = new Set();
   const visit = (row, depth, context) => {
     if (seen.has(row.id)) return;
     seen.add(row.id);
     const kids = folded ? [] : kidsOf(row, context, children, liveUnder, order);
     const unfolded = kids.length > 0 && (context || isOpen(row, kids));
-    out.push({row, depth, kidCount: kids.length, unfolded, context});
+    const project = projectOf(row);
+    out.push({row, project, projectLabel: labels.get(project) || project, depth, kidCount: kids.length, unfolded, context});
     if (unfolded) for (const kid of kids) visit(kid, depth + 1, context && !isLive(kid));
   };
   visit(entry.row, 0, entry.context);
+}
+
+function countUrgent(entries) {
+  const counts = {you: 0, failed: 0, working: 0};
+  for (const {row, context} of entries) {
+    if (context) continue;
+    const kind = kindOf(row);
+    if (kind in counts) counts[kind]++;
+  }
+  return counts;
 }
 
 export function buildListView(rowsMap, {query = "", settledView = false, isPinned = () => false, isOpen = () => false, limit = 300} = {}) {
@@ -100,22 +118,20 @@ export function buildListView(rowsMap, {query = "", settledView = false, isPinne
   const roots = all.filter(isRoot);
   const children = indexChildren(all, rowsMap);
   const liveUnder = indexLiveSubtrees(all, children);
+  const labels = projectLabels(all);
   const order = compareRows(isPinned);
   const folded = Boolean(query);
   const selected = selectRoots(roots, liveUnder, {query, settledView, order}).slice(0, limit);
-  const ranked = groupProjects(selected, isPinned);
+  const items = [];
+  for (const entry of selected) flattenEntry(entry, {folded, children, liveUnder, labels, order, isOpen}, items);
   const finished = settledView || folded
     ? []
     : selected.filter(({row, context}) => !context && isFinished(row, isPinned)).map(({row}) => row);
 
-  const projects = ranked.map(([project, entries]) => {
-    const items = [];
-    for (const entry of entries) flattenEntry(entry, {folded, children, liveUnder, order, isOpen}, items);
-    return {project, threads: entries.map(({row}) => row), items};
-  });
-
   return {
-    projects,
+    items,
+    counts: countUrgent(selected),
+    activeCount: selected.length,
     finished,
     settledCount: roots.filter(isSettled).length,
   };

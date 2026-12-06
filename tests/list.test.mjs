@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {buildListView, projectOf, stateOf} from "../web/list.js";
+import {buildListView, projectLabels, projectOf, stateOf} from "../web/list.js";
 
 const row = (id, overrides = {}) => ({
   id,
@@ -22,25 +22,41 @@ test("projectOf normalizes home and trailing slashes", () => {
   assert.equal(projectOf({cwd: null}), "~");
 });
 
+test("projectLabels uses basenames and disambiguates collisions", () => {
+  const labels = projectLabels([
+    row("a", {cwd: "/home/alice/rust/romacs"}),
+    row("b", {cwd: "/home/alice/web/app"}),
+    row("c", {cwd: "/home/alice/mobile/app"}),
+  ]);
+  assert.equal(labels.get("~/rust/romacs"), "romacs");
+  assert.equal(labels.get("~/web/app"), "web/app");
+  assert.equal(labels.get("~/mobile/app"), "mobile/app");
+});
+
 test("stateOf falls back cleanly on unknown keys", () => {
   assert.deepEqual(stateOf({key: "working"}), ["Working", "working"]);
   assert.deepEqual(stateOf({key: "custom", state: "Paused"}), ["Paused", "idle"]);
   assert.deepEqual(stateOf({}), ["Idle", "idle"]);
 });
 
-test("buildListView groups by project, orders by urgency and recency, and collects finished", () => {
+test("buildListView orders flat across projects by pin, urgency, and recency", () => {
   const rows = mapOf([
-    row("idle-old", {last_time: 10}),
-    row("working", {key: "working", last_time: 5}),
-    row("approval", {key: "approval", last_time: 1}),
-    row("settled", {key: "settled", last_time: 500}),
+    row("idle-old", {cwd: "/home/alice/alpha", last_time: 10}),
+    row("working", {cwd: "/home/alice/beta", key: "working", last_time: 5}),
+    row("approval", {cwd: "/home/alice/gamma", key: "approval", last_time: 1}),
+    row("settled", {cwd: "/home/alice/alpha", key: "settled", last_time: 500}),
   ]);
   const view = buildListView(rows);
   assert.equal(view.settledCount, 1);
-  assert.equal(view.projects.length, 1);
+  assert.equal(view.activeCount, 3);
+  assert.deepEqual(view.counts, {you: 1, failed: 0, working: 1});
   assert.deepEqual(
-    view.projects[0].items.map(item => item.row.id),
-    ["approval", "working", "idle-old"],
+    view.items.map(item => ({id: item.row.id, label: item.projectLabel})),
+    [
+      {id: "approval", label: "gamma"},
+      {id: "working", label: "beta"},
+      {id: "idle-old", label: "alpha"},
+    ],
   );
   assert.deepEqual(view.finished.map(r => r.id), ["idle-old"]);
 });
@@ -54,7 +70,7 @@ test("settled parent hides finished children and never promotes them to top leve
     row("orphan", {cwd: "/home/alice/root", parent: "missing-parent", key: "completed"}),
   ]);
   const view = buildListView(rows);
-  assert.equal(view.projects.length, 0);
+  assert.equal(view.items.length, 0);
   assert.equal(view.settledCount, 1);
   assert.deepEqual(view.finished, []);
 });
@@ -66,13 +82,11 @@ test("settled parent with live descendant shows as context with live child neste
     row("live-kid", {cwd: "/home/alice/child-wt", parent: "parent", key: "working"}),
   ]);
   const view = buildListView(rows);
-  assert.equal(view.projects.length, 1);
-  assert.equal(view.projects[0].project, "~/root");
   assert.deepEqual(
-    view.projects[0].items.map(({row: r, depth, context}) => ({id: r.id, depth, context})),
+    view.items.map(({row: r, depth, context, projectLabel}) => ({id: r.id, depth, context, projectLabel})),
     [
-      {id: "parent", depth: 0, context: true},
-      {id: "live-kid", depth: 1, context: false},
+      {id: "parent", depth: 0, context: true, projectLabel: "root"},
+      {id: "live-kid", depth: 1, context: false, projectLabel: "child-wt"},
     ],
   );
   assert.deepEqual(view.finished, []);
@@ -86,14 +100,14 @@ test("children stay folded under their root and are excluded from finished sweep
   ]);
   const active = buildListView(rows);
   assert.equal(active.settledCount, 0);
-  assert.deepEqual(active.projects[0].items.map(i => ({id: i.row.id, depth: i.depth, kidCount: i.kidCount})), [
+  assert.deepEqual(active.items.map(i => ({id: i.row.id, depth: i.depth, kidCount: i.kidCount})), [
     {id: "root", depth: 0, kidCount: 2},
   ]);
   assert.deepEqual(active.finished.map(r => r.id), ["root"]);
 
   const unfolded = buildListView(rows, {isOpen: r => r.id === "root"});
   assert.deepEqual(
-    unfolded.projects[0].items.map(i => ({id: i.row.id, depth: i.depth})),
+    unfolded.items.map(i => ({id: i.row.id, depth: i.depth})),
     [
       {id: "root", depth: 0},
       {id: "child-done", depth: 1},
@@ -102,7 +116,7 @@ test("children stay folded under their root and are excluded from finished sweep
   );
 
   const settled = buildListView(rows, {settledView: true});
-  assert.equal(settled.projects.length, 0);
+  assert.equal(settled.items.length, 0);
 });
 
 test("search finds active and settled root sessions, skips children, and clears finished sweep", () => {
@@ -112,7 +126,7 @@ test("search finds active and settled root sessions, skips children, and clears 
     row("c", {title: "Alpha worker", parent: "b", key: "completed"}),
   ]);
   const view = buildListView(rows, {query: "alpha"});
-  assert.deepEqual(view.projects[0].items.map(item => item.row.id), ["a"]);
+  assert.deepEqual(view.items.map(item => item.row.id), ["a"]);
   assert.deepEqual(view.finished, []);
 });
 

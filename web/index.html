@@ -20,6 +20,8 @@
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
 </svg>
 
 <aside id="list" class="sidebar">
@@ -32,7 +34,8 @@
     <input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search sessions" enterkeyhint="search">
   </form>
   <div class="label-row">
-    <h2 id="list-label" class="label">Projects</h2>
+    <h2 id="list-label" class="label">Sessions</h2>
+    <span id="list-tallies" class="tallies"></span>
     <span class="grow"></span>
     <button type="button" id="settle-finished" class="settled-toggle" hidden></button>
     <button type="button" id="settled" class="settled-toggle" hidden></button>
