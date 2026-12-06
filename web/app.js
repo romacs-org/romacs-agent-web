@@ -11,6 +11,7 @@ import {swipeable, whenStill} from "./swipe.js";
 import {pinned as isPinned, togglePin} from "./pins.js";
 import {makeDraft} from "./draft.js";
 import {loadHistory, mergeOpenedSession} from "./session.js";
+import {initLightbox, makeTray} from "./images.js";
 
 const $ = id => document.getElementById(id);
 function el(tag, className, text) {
@@ -318,7 +319,7 @@ async function follow(id) {
   const prev = fresh ? null : open;
   open = {id, seq: 0, units: [], from: null, held: [], pulling: true, pending: new Map(), queue: [], row: rows.get(id) || null, historyUnsupported: false};
   document.body.dataset.view = "thread";
-  if (fresh) { $("message").value = ""; chat.reset(); }
+  if (fresh) { $("message").value = ""; if (tray) tray.clear(); chat.reset(); }
   drawHeader();
   drawList();
   try {
@@ -574,28 +575,39 @@ function drawQueue() {
 
 /* The composer */
 const working = () => open && open.row && kindOf(open.row) === "working";
+let tray = null;
+
+function hasDraftContent() {
+  return Boolean($("message").value.trim() || (tray && tray.paths().length));
+}
 
 function drawComposer() {
   drawModel();
   drawActivity();
-  const stop = working() && !$("message").value.trim();
+  const busy = Boolean(tray && tray.uploading());
+  const stop = working() && !hasDraftContent() && !busy;
   $("send").dataset.mode = stop ? "stop" : "send";
+  $("send").disabled = busy;
   $("send").setAttribute("aria-label", stop ? "Interrupt the turn" : "Send");
 }
 
 async function submit(mode = "now") {
-  if (!open) return;
+  if (!open || (tray && tray.uploading())) return;
   const text = $("message").value;
-  if (!text.trim()) {
+  const images = tray ? tray.paths() : [];
+  if (!text.trim() && !images.length) {
     if (working()) return interrupt();
     return;
   }
-  const draft = open.draft && open.draft.text === text ? open.draft : (open.draft = {text, id: uuid()});
+  const key = JSON.stringify([text, images]);
+  const draft = open.draft && open.draft.key === key ? open.draft : (open.draft = {key, id: uuid()});
   $("send").disabled = true;
   try {
-    const result = await client.command("agents/send", {id: open.id, text, mode, draftId: draft.id});
+    const params = {id: open.id, text, mode, draftId: draft.id, ...(images.length ? {images} : {})};
+    const result = await client.command("agents/send", params);
     if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
       if ($("message").value === text) $("message").value = "";
+      if (tray) tray.clear();
       open.draft = null;
       toEnd();
     } else {
@@ -667,6 +679,7 @@ function leaveSession() {
   if (open) client.request("agents/session.close", {id: open.id}).catch(() => {});
   open = null;
   generation++;
+  if (tray) tray.clear();
   chat.reset();
 }
 
@@ -727,7 +740,7 @@ let holdTimer = 0, held = false;
 const send = $("send");
 send.addEventListener("pointerdown", () => {
   held = false;
-  if (!$("message").value.trim()) return;
+  if (!hasDraftContent()) return;
   send.classList.add("holding");
   holdTimer = setTimeout(() => {
     held = true;
@@ -757,5 +770,15 @@ $("switch-new").onclick = () => {
   $("switch").hidden = true;
   newSession(row && {cwd: row.cwd, provider: row.provider, model: row.model, effort: row.effort});
 };
+
+initLightbox();
+tray = makeTray({
+  container: $("attachments"),
+  input: $("attach-file"),
+  trigger: $("attach"),
+  textarea: $("message"),
+  onChange: drawComposer,
+  notice,
+});
 
 drawList();

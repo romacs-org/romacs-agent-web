@@ -22,6 +22,7 @@
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 5"/></symbol>
 </svg>
 
 <aside id="list" class="sidebar">
@@ -62,9 +63,14 @@
     <div id="pending"></div>
     <div id="queue"></div>
     <div class="composer-card">
+      <div id="attachments" class="attach-tray"></div>
       <textarea id="message" class="prompt" rows="1" maxlength="100000" aria-label="Message" placeholder="Message Romacs…" enterkeyhint="enter"></textarea>
       <div class="composer-tools">
-        <button type="button" id="model" class="chip" aria-label="Model"></button>
+        <div class="composer-left">
+          <input id="attach-file" type="file" accept="image/*" multiple hidden>
+          <button type="button" id="attach" class="attach-btn" aria-label="Attach image" title="Attach image"><svg><use href="#i-image"/></svg></button>
+          <button type="button" id="model" class="chip" aria-label="Model"></button>
+        </div>
         <button id="send" class="send" data-mode="send" aria-label="Send" title="Send · hold to queue"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
       </div>
     </div>
@@ -144,6 +150,14 @@
       <span class="grow"></span>
       <span id="row-sheet-actions" class="sheet-choices"></span>
     </div>
+  </div>
+</div>
+
+<div id="lightbox" class="sheet lightbox" hidden>
+  <div class="lightbox-frame">
+    <button type="button" id="lightbox-close" class="lightbox-close" aria-label="Close image">×</button>
+    <img id="lightbox-img" alt="">
+    <p id="lightbox-caption" class="lightbox-caption" hidden></p>
   </div>
 </div>
 

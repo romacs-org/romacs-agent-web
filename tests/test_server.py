@@ -1,10 +1,16 @@
+import json
 import socket
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 import server
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+JPG_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 12
+WEBP_BYTES = b"RIFF\x10\x00\x00\x00WEBPVP8 "
 
 
 def send_http(sock_path, raw_request):
@@ -16,6 +22,12 @@ def send_http(sock_path, raw_request):
         while chunk := sock.recv(65536):
             chunks.append(chunk)
         return b"".join(chunks)
+
+
+def parse_response(raw):
+    head, _, body = raw.partition(b"\r\n\r\n")
+    status = int(head.split(b"\r\n", 1)[0].split()[1])
+    return status, head, body
 
 
 class StaticFileTest(unittest.TestCase):
@@ -32,6 +44,30 @@ class StaticFileTest(unittest.TestCase):
         self.assertIsNone(server.static_file("/../server.py"))
         self.assertIsNone(server.static_file("/missing.js"))
 
+    def test_detects_supported_image_magic_bytes(self):
+        self.assertEqual(server.detect_image_type(PNG_BYTES), (".png", "image/png"))
+        self.assertEqual(server.detect_image_type(JPG_BYTES), (".jpg", "image/jpeg"))
+        self.assertEqual(server.detect_image_type(WEBP_BYTES), (".webp", "image/webp"))
+        self.assertEqual(server.detect_image_type(b"GIF89a1234"), (".gif", "image/gif"))
+        self.assertIsNone(server.detect_image_type(b"not an image"))
+
+    def test_resolve_image_file_rejects_non_images_and_relative_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_png = root / "fake.png"
+            fake_png.write_bytes(b"secret text")
+            real_png = root / "real.png"
+            real_png.write_bytes(PNG_BYTES)
+            txt = root / "note.txt"
+            txt.write_bytes(PNG_BYTES)
+
+            self.assertIsNone(server.resolve_image_file("relative/real.png"))
+            self.assertIsNone(server.resolve_image_file(str(fake_png)))
+            self.assertIsNone(server.resolve_image_file(str(txt)))
+            self.assertIsNone(server.resolve_image_file("/proc/self/environ"))
+            resolved = server.resolve_image_file(str(real_png))
+            self.assertEqual(resolved, (real_png.resolve(), "image/png"))
+
 
 class ServerIntegrationTest(unittest.TestCase):
     def setUp(self):
@@ -39,9 +75,11 @@ class ServerIntegrationTest(unittest.TestCase):
         root = Path(self.tmp.name)
         self.http_sock = root / "http.sock"
         self.relay_sock = root / "relay.sock"
+        self.upload_dir = root / "uploads"
         self.srv = server.Server(str(self.http_sock), server.Handler)
         self.srv.owner = "owner@example"
         self.srv.relay_path = self.relay_sock
+        self.srv.upload_dir = self.upload_dir
         self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
         self.thread.start()
 
@@ -61,6 +99,56 @@ class ServerIntegrationTest(unittest.TestCase):
         )
         self.assertTrue(ok.startswith(b"HTTP/1.0 200 "))
         self.assertIn(b"export function buildListView", ok)
+
+    def test_upload_and_serve_image_roundtrip(self):
+        # Unauthenticated upload is forbidden.
+        req = (
+            f"POST /upload HTTP/1.1\r\nHost: x\r\nContent-Length: {len(PNG_BYTES)}\r\nConnection: close\r\n\r\n"
+        ).encode("latin-1") + PNG_BYTES
+        status, _, _ = parse_response(send_http(self.http_sock, req))
+        self.assertEqual(status, 403)
+
+        # Authenticated non-image upload is rejected.
+        bad = b"not an image"
+        bad_req = (
+            f"POST /upload HTTP/1.1\r\nHost: x\r\nTailscale-User-Login: owner@example\r\n"
+            f"Content-Length: {len(bad)}\r\nConnection: close\r\n\r\n"
+        ).encode("latin-1") + bad
+        status, _, _ = parse_response(send_http(self.http_sock, bad_req))
+        self.assertEqual(status, 400)
+
+        # Authenticated valid PNG upload succeeds and is servable via GET /image.
+        ok_req = (
+            f"POST /upload HTTP/1.1\r\nHost: x\r\nTailscale-User-Login: owner@example\r\n"
+            f"Content-Length: {len(PNG_BYTES)}\r\nConnection: close\r\n\r\n"
+        ).encode("latin-1") + PNG_BYTES
+        status, _, body = parse_response(send_http(self.http_sock, ok_req))
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        saved = Path(payload["path"])
+        self.assertTrue(saved.is_file())
+        self.assertEqual(saved.parent, self.upload_dir.resolve())
+        self.assertEqual(saved.suffix, ".png")
+        self.assertEqual(saved.read_bytes(), PNG_BYTES)
+
+        get_req = (
+            f"GET /image?path={quote(str(saved), safe='/')} HTTP/1.1\r\nHost: x\r\n"
+            f"Tailscale-User-Login: owner@example\r\nConnection: close\r\n\r\n"
+        ).encode("latin-1")
+        status, head, img_body = parse_response(send_http(self.http_sock, get_req))
+        self.assertEqual(status, 200)
+        self.assertIn(b"Content-Type: image/png", head)
+        self.assertEqual(img_body, PNG_BYTES)
+
+        # Non-image file cannot be fetched through /image.
+        secret = Path(self.tmp.name) / "secret.png"
+        secret.write_bytes(b"PRIVATE KEY")
+        bad_get = (
+            f"GET /image?path={quote(str(secret), safe='/')} HTTP/1.1\r\nHost: x\r\n"
+            f"Tailscale-User-Login: owner@example\r\nConnection: close\r\n\r\n"
+        ).encode("latin-1")
+        status, _, _ = parse_response(send_http(self.http_sock, bad_get))
+        self.assertEqual(status, 404)
 
     def test_502_when_relay_missing(self):
         resp = send_http(self.http_sock, b"GET /agents HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")

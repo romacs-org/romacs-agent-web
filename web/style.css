@@ -239,8 +239,64 @@ body:not([data-view="thread"]) #thread, body:not([data-view="draft"]) #draft { d
   font-weight: 500;
 }
 .entry.prompt .mark { display: inline; margin-right: 0.5rem; color: var(--warning); }
+.entry.prompt .words.dim { color: var(--muted-foreground); font-weight: 400; }
 .entry.prompt.steer { border-left-color: var(--muted-foreground); }
 .entry .badge { margin-left: 0.5rem; color: var(--muted-foreground); font-weight: 400; font-size: 0.8125rem; }
+
+/* Images & agent attachments */
+.thumbs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.thumb-btn {
+  display: block; padding: 0; overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--card); max-width: 100%;
+}
+.thumb-btn:hover { border-color: var(--input); }
+.thumb-img { display: block; max-width: 14rem; max-height: 11rem; object-fit: cover; }
+.entry.attachments { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.5rem 0; white-space: normal; }
+.attach-card { margin: 0; display: flex; flex-direction: column; gap: 0.25rem; max-width: 100%; }
+.attach-card figcaption { font-size: 0.75rem; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.compare .thumb-img { width: 100%; max-width: none; max-height: 14rem; }
+.attach-files { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.attach-file {
+  padding: 0.125rem 0.5rem; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card); color: var(--muted-foreground); font-size: 0.75rem; font-family: var(--font-mono);
+}
+
+/* Composer attachment tray */
+.attach-tray { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.375rem 0.5rem 0.125rem 0; }
+.attach-tray:empty { display: none; }
+.attach-chip { position: relative; width: 3.5rem; height: 3.5rem; border-radius: 0.5rem; overflow: hidden; border: 1px solid var(--border); background: var(--card); }
+.attach-chip img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: pointer; }
+.attach-chip.uploading img { opacity: 0.45; animation: running 1.2s ease-in-out infinite; }
+.attach-remove {
+  position: absolute; top: 0.125rem; right: 0.125rem;
+  width: 1.25rem; height: 1.25rem; border-radius: 50%;
+  background: rgb(0 0 0 / 75%); color: var(--foreground);
+  font-size: 0.875rem; line-height: 1; display: grid; place-items: center;
+}
+.attach-remove:hover { background: var(--error); color: #000; }
+.composer-left { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.attach-btn {
+  flex: none; display: grid; place-items: center;
+  width: 2.25rem; height: 2.25rem; margin-left: -0.5rem; border-radius: 999px;
+  color: var(--muted-foreground);
+}
+.attach-btn:hover, .attach-btn:focus-visible { background: var(--accent-strong); color: var(--foreground); }
+.composer-left .chip { margin-left: 0; }
+
+/* Full-size image lightbox */
+.lightbox { place-items: center; background: rgb(0 0 0 / 88%); }
+.lightbox-frame { position: relative; max-width: min(94vw, 64rem); max-height: 90dvh; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+.lightbox-frame img { max-width: 100%; max-height: 82dvh; border-radius: var(--radius); border: 1px solid var(--border); object-fit: contain; background: var(--card); }
+.lightbox-caption { font-size: 0.8125rem; color: var(--muted-foreground); text-align: center; }
+.lightbox-close {
+  position: absolute; top: -0.5rem; right: -0.5rem;
+  width: 2rem; height: 2rem; border-radius: 50%;
+  background: var(--card); border: 1px solid var(--input); color: var(--foreground);
+  font-size: 1.25rem; line-height: 1; display: grid; place-items: center;
+}
+.lightbox-close:hover { background: var(--accent-strong); }
 
 .entry.incoming { margin: 1rem 0 0.5rem; padding-left: 0.625rem; border-left: 2px solid var(--info); color: var(--muted-foreground); white-space: normal; }
 .entry.incoming .head { display: flex; gap: 0.375rem; white-space: nowrap; overflow: hidden; }
@@ -487,6 +543,7 @@ pre.full { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radi
   .prompt { min-height: 2rem; padding: 0.25rem 0; }
   .composer-card { padding: 0.375rem 0.375rem 0.375rem 1rem; }
   .chip { min-height: 1.75rem; }
+  .attach-btn { width: 1.75rem; height: 1.75rem; }
   .btn { min-height: 2rem; }
   .bar { padding-left: 1rem; }
   .sidebar-head { min-height: 3.25rem; }

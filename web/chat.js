@@ -4,6 +4,7 @@
 
 import {renderMarkdown} from "./markdown.js";
 import {toolRow, toolEnded} from "./rows.js";
+import {extractPromptImages, imageThumb, imageUrl, normalizeAttachments} from "./images.js";
 
 const G = {
   prompt: "❯", steer: "↪", thinking: "💭", tool: "·", output: "⎿", running: "⋮",
@@ -99,6 +100,7 @@ export class Chat {
       case "approval": return this.approval(event);
       case "attributed": return this.attributed(event);
       case "plan": return this.plan(event);
+      case "attachments": return this.attachments(event);
       case "done": return this.done(event);
       case "error": return this.line(event, "error", `${G.denied} ${event.text || "error"}`);
       case "unstarted": return this.line(event, "error", `${G.denied} ${event.text || "never started"}`);
@@ -136,10 +138,59 @@ export class Chat {
       return;
     }
     this.endRound();
+    const {paths, text} = extractPromptImages(event);
     const entry = el("div", `entry prompt${event.steer ? " steer" : ""}`);
-    entry.append(el("span", "mark", event.steer ? G.steer : G.prompt), el("span", "words", (event.text || "").trim()));
-    if (event.images && event.images.length) {
-      entry.append(el("span", "badge", `[${event.images.length} image${event.images.length > 1 ? "s" : ""}]`));
+    const head = el("div", "prompt-line");
+    head.append(el("span", "mark", event.steer ? G.steer : G.prompt));
+    if (text) head.append(el("span", "words", text));
+    else if (paths.length) head.append(el("span", "words dim", `${paths.length} image${paths.length > 1 ? "s" : ""}`));
+    entry.append(head);
+    const urls = paths.map(path => ({path, url: imageUrl(path)})).filter(item => item.url);
+    if (urls.length) {
+      const thumbs = el("div", "thumbs");
+      for (const {path, url} of urls) thumbs.append(imageThumb(url, path.split("/").pop()));
+      entry.append(thumbs);
+    } else if (event.images && event.images.length) {
+      head.append(el("span", "badge", `[${event.images.length} image${event.images.length > 1 ? "s" : ""}]`));
+    }
+    this.put(entry, event);
+  }
+
+  attachments(event) {
+    this.closeStream();
+    const {items, compare} = normalizeAttachments(event);
+    if (!items.length) return;
+    const entry = el("div", "entry attachments");
+    const byPath = new Map(items.map(item => [item.path, item]));
+    const compareItems = compare ? compare.map(path => byPath.get(path)).filter(item => item && item.url) : [];
+    const shown = new Set();
+    if (compareItems.length === 2) {
+      const grid = el("div", "compare");
+      const labels = ["Before", "After"];
+      compareItems.forEach((item, index) => {
+        shown.add(item.path);
+        const card = el("figure", "attach-card");
+        card.append(imageThumb(item.url, item.alt), el("figcaption", null, `${labels[index]} · ${item.alt}`));
+        grid.append(card);
+      });
+      entry.append(grid);
+    }
+    const restImages = items.filter(item => item.url && !shown.has(item.path));
+    if (restImages.length) {
+      const thumbs = el("div", "thumbs");
+      for (const item of restImages) {
+        const card = el("figure", "attach-card");
+        card.append(imageThumb(item.url, item.alt));
+        if (item.alt) card.append(el("figcaption", null, item.alt));
+        thumbs.append(card);
+      }
+      entry.append(thumbs);
+    }
+    const files = items.filter(item => !item.url);
+    if (files.length) {
+      const list = el("div", "attach-files");
+      for (const item of files) list.append(el("span", "attach-file", `${G.image} ${item.alt}`));
+      entry.append(list);
     }
     this.put(entry, event);
   }
