@@ -12,6 +12,7 @@ import socket
 import socketserver
 import subprocess
 import sys
+import threading
 import uuid
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -163,7 +164,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def is_owner(self):
-        return self.headers.get("Tailscale-User-Login") == self.server.owner
+        owner = self.server.resolve_owner()
+        return bool(owner) and self.headers.get("Tailscale-User-Login") == owner
 
     def do_GET(self):
         if self.path == "/agents":
@@ -260,22 +262,53 @@ class Handler(BaseHTTPRequestHandler):
             relay.close()
 
 
+def parse_tailnet_owner(status):
+    """Extract the tailnet owner's LoginName from `tailscale status --json`."""
+    if not isinstance(status, dict):
+        return None
+    self_info = status.get("Self")
+    users = status.get("User")
+    if not isinstance(self_info, dict) or not isinstance(users, dict):
+        return None
+    user = users.get(str(self_info.get("UserID")))
+    if not isinstance(user, dict):
+        return None
+    login = user.get("LoginName")
+    return login if isinstance(login, str) and login else None
+
+
+def tailnet_owner():
+    try:
+        raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=5)
+        return parse_tailnet_owner(json.loads(raw))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
     relay_path = RELAY
     upload_dir = UPLOAD_DIR
+    owner = None
+    owner_lookup = staticmethod(tailnet_owner)
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._owner_lock = threading.Lock()
 
-def tailnet_owner():
-    status = json.loads(subprocess.check_output(["tailscale", "status", "--json"], timeout=5))
-    return status["User"][str(status["Self"]["UserID"])]["LoginName"]
+    def resolve_owner(self):
+        if self.owner is not None:
+            return self.owner
+        with self._owner_lock:
+            if self.owner is None:
+                self.owner = self.owner_lookup()
+            return self.owner
 
 
 def main(path):
     path.unlink(missing_ok=True)
     with Server(str(path), Handler) as server:
         path.chmod(0o600)
-        server.owner = tailnet_owner()
         server.serve_forever()
 
 

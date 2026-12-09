@@ -68,6 +68,21 @@ class StaticFileTest(unittest.TestCase):
             resolved = server.resolve_image_file(str(real_png))
             self.assertEqual(resolved, (real_png.resolve(), "image/png"))
 
+    def test_parse_tailnet_owner_handles_incomplete_boot_status(self):
+        self.assertIsNone(server.parse_tailnet_owner(None))
+        self.assertIsNone(server.parse_tailnet_owner({}))
+        self.assertIsNone(server.parse_tailnet_owner({"Self": {"UserID": 42}, "User": None}))
+        self.assertIsNone(server.parse_tailnet_owner({"Self": {"UserID": 42}, "User": {}}))
+        self.assertIsNone(
+            server.parse_tailnet_owner({"Self": {"UserID": 42}, "User": {"42": {"LoginName": ""}}})
+        )
+        self.assertEqual(
+            server.parse_tailnet_owner(
+                {"Self": {"UserID": 42}, "User": {"42": {"LoginName": "owner@example"}}}
+            ),
+            "owner@example",
+        )
+
 
 class ServerIntegrationTest(unittest.TestCase):
     def setUp(self):
@@ -99,6 +114,31 @@ class ServerIntegrationTest(unittest.TestCase):
         )
         self.assertTrue(ok.startswith(b"HTTP/1.0 200 "))
         self.assertIn(b"export function buildListView", ok)
+
+    def test_lazy_owner_lookup_fails_closed_then_caches(self):
+        responses = iter([None, "owner@example"])
+        calls = 0
+
+        def fake_lookup():
+            nonlocal calls
+            calls += 1
+            return next(responses)
+
+        self.srv.owner = None
+        self.srv.owner_lookup = fake_lookup
+
+        # While tailscale is not ready, even a request missing the header fails closed.
+        first = send_http(self.http_sock, b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        self.assertTrue(first.startswith(b"HTTP/1.0 403 "))
+        self.assertEqual(calls, 1)
+
+        # Once tailscale reports the owner, authenticated requests succeed and cache the lookup.
+        req = b"GET /list.js HTTP/1.1\r\nHost: x\r\nTailscale-User-Login: owner@example\r\nConnection: close\r\n\r\n"
+        second = send_http(self.http_sock, req)
+        third = send_http(self.http_sock, req)
+        self.assertTrue(second.startswith(b"HTTP/1.0 200 "))
+        self.assertTrue(third.startswith(b"HTTP/1.0 200 "))
+        self.assertEqual(calls, 2)
 
     def test_upload_and_serve_image_roundtrip(self):
         # Unauthenticated upload is forbidden.

@@ -2,11 +2,13 @@
 Description=Romacs phone client, served to Tailscale Serve
 Wants=romacs-relay.service
 After=romacs-relay.service
+StartLimitIntervalSec=0
 [Service]
 ExecStart=/usr/bin/python3 -B %h/Projects/web/romacs-server/server.py
 RuntimeDirectory=romacs-tailnet
 RuntimeDirectoryMode=0700
 UMask=0077
-Restart=on-failure
+Restart=always
+RestartSec=5
 [Install]
 WantedBy=default.target

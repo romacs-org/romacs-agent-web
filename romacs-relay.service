@@ -1,5 +1,6 @@
 [Unit]
 Description=Romacs agents relay: the agents protocol over a WebSocket
+StartLimitIntervalSec=0
 [Service]
 ExecStart=%h/.local/state/romacs/current/bin/romacs-relay serve
 Restart=always
