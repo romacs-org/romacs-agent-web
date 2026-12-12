@@ -4,7 +4,7 @@ Wants=romacs-relay.service
 After=romacs-relay.service
 StartLimitIntervalSec=0
 [Service]
-ExecStart=/usr/bin/python3 -B %h/Projects/web/romacs-server/server.py
+ExecStart=/usr/bin/python3 -B %h/.local/share/romacs-agent-web/server.py
 RuntimeDirectory=romacs-tailnet
 RuntimeDirectoryMode=0700
 UMask=0077
