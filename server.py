@@ -18,6 +18,8 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
+import workflows
+
 ROOT = Path(__file__).resolve().parent
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
@@ -173,6 +175,15 @@ class Handler(BaseHTTPRequestHandler):
         if not self.is_owner():
             return self.reply(403, b"Forbidden\n", "text/plain")
         parsed = urlsplit(self.path)
+        if parsed.path == "/workflows":
+            session = parse_qs(parsed.query).get("id", [""])[0]
+            try:
+                runs = workflows.snapshot(self.server.sessions, session)
+            except ValueError:
+                return self.reply_json(400, {"error": "Invalid session or manifest"})
+            except (OSError, KeyError, TypeError):
+                return self.reply_json(503, {"error": "Workflow data unavailable"})
+            return self.reply_json(200, runs)
         if parsed.path == "/image":
             return self.serve_image(parsed.query)
         found = static_file(self.path)
@@ -287,6 +298,7 @@ def tailnet_owner():
 
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
+    sessions = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "romacs/agents"
     relay_path = RELAY
     upload_dir = UPLOAD_DIR
     owner = None

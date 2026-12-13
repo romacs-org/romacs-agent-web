@@ -400,10 +400,10 @@ pre.full { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radi
 .composer-card:focus-within { border-color: var(--input); }
 /* Live threads and subagents, above the composer as in the Romacs chat. */
 .activity { max-height: 30dvh; overflow-y: auto; margin-bottom: 0.5rem; font-size: 0.8125rem; }
-.activity:empty { display: none; }
+.activity:not(:has(.activity-head)) { display: none; }
 .activity-head { display: block; min-height: 1.75rem; padding: 0 0.25rem; font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--idle); }
 .worker { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2rem; padding: 0 0.25rem; border-radius: 0.5rem; text-align: left; white-space: nowrap; }
-.worker:hover { background: var(--accent-strong); }
+button.worker:hover { background: var(--accent-strong); }
 .worker .slot { flex: none; width: 1.25rem; text-align: center; color: var(--idle); }
 .worker .slot.working { color: var(--info); animation: running 1.6s ease-in-out infinite; }
 .worker .slot.you { color: var(--warning); }
@@ -561,3 +561,6 @@ pre.full { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radi
   .settle-btn svg { width: 0.75rem; height: 0.75rem; }
   .count { min-height: 1.5rem; }
 }
+.worker.workflow .slot { animation: none; color: var(--idle); }
+.worker.workflow .name { max-width: 46%; }
+@media (prefers-reduced-motion: reduce) { .worker .slot { animation: none !important; } }

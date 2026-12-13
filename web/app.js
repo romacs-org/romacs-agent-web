@@ -10,7 +10,8 @@ import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from ".
 import {swipeable, whenStill} from "./swipe.js";
 import {pinned as isPinned, togglePin} from "./pins.js";
 import {makeDraft} from "./draft.js";
-import {loadHistory, mergeOpenedSession} from "./session.js";
+import {Session} from "./session.js";
+import {activityPanel} from "./activity.js";
 import {initLightbox, makeTray} from "./images.js";
 
 const $ = id => document.getElementById(id);
@@ -41,11 +42,15 @@ function dot(row) {
 const rows = new Map();          // id -> row
 let list = {status: "loading", error: null, revision: null, generation: null, seq: 0};
 let open = null;                 // the followed session
-let generation = 0;              // raised by each follow, so a stale reply is dropped
 let query = "";
 let settledView = !!(window.history.state && window.history.state.settled);  // the Settled section shows
 const chat = new Chat($("events"));
 
+let outstanding = 0;
+const renderActivity = activityPanel($("activity"), {
+  visit, ago, jump: id => chat.jump(id),
+  onCount(count) { outstanding = count; drawMeta(); },
+});
 const client = connect({onWelcome: welcome, onNotify: notify, onState: connectionState});
 
 function connectionState(state, err) {
@@ -59,7 +64,7 @@ async function welcome(reply) {
     list = {...list, revision: null, generation: reply.server.generation};
   }
   loadProviders(client).then(() => { if (open) drawHeader(); }).catch(() => {});
-  await watch();
+  watch();
   if (open) follow(open.id);
   else if (window.history.state && window.history.state.id) follow(window.history.state.id);
 }
@@ -74,13 +79,13 @@ async function watch() {
   }
   const params = list.revision != null ? {since: list.revision, generation: list.generation} : {};
   try {
-    const reply = await client.paged("agents/sessions.watch", params, "rows");
+    const reply = await client.paged("agents/sessions.watch", params, ["rows", "removed"]);
     if (mine !== list.seq) return;
     if (reply.reset || list.revision == null) rows.clear();
     applyRows(reply.rows, reply.removed);
     list.revision = reply.revision;
     list.status = "ready"; list.error = null;
-    if (open && rows.has(open.id)) { open.row = rows.get(open.id); chat.reconcile(open.row.workers); drawHeader(); }
+    refreshActivity(reply.rows);
     drawList();
   } catch (err) {
     if (mine !== list.seq) return;
@@ -348,57 +353,46 @@ addEventListener("popstate", event => {
   else follow(state.id);
 });
 
-async function follow(id) {
-  const mine = ++generation;
-  if (open && open.id !== id) client.request("agents/session.close", {id: open.id}).catch(() => {});
-  const fresh = !open || open.id !== id;
-  const prev = fresh ? null : open;
-  open = {id, seq: 0, units: [], from: null, held: [], pulling: true, pending: new Map(), queue: [], row: rows.get(id) || null, historyUnsupported: false};
+async function follow(id, retry = true) {
+  const previous = open?.id === id ? open : null;
+  if (!previous) {
+    leaveSession();
+    $("message").value = "";
+  }
+  const session = new Session(id, rows.get(id), (change, events) => {
+    if (open === session) sessionChanged(change, events);
+  });
+  session.draft = previous?.draft;
+  open = session;
   document.body.dataset.view = "thread";
-  if (fresh) { $("message").value = ""; if (tray) tray.clear(); chat.reset(); }
+  $("earlier").hidden = true;
   drawHeader();
+  drawPending();
+  drawQueue();
   drawList();
   try {
-    const reply = await client.paged("agents/session.open", {id}, "pending");
-    if (mine !== generation) return;
-    open.row = reply.row || open.row;
-    for (const request of reply.pending || []) open.pending.set(request.handle.id, request);
-    open.queue = reply.queue || [];
-    const history = await loadHistory(readHistory, {id, upto: reply.cursor.seq, turns: 3});
-    if (mine !== generation) return;
-    if (history.reset) return follow(id);
-    Object.assign(open, mergeOpenedSession(prev, reply, history));
+    const result = await session.start(client, previous);
+    if (open !== session) return;
+    if (result === "reset") {
+      if (retry) return follow(id, false);
+      throw new Error("Session history changed again. Reopen to refresh.");
+    }
     redraw(true);
-    const held = open.held;
-    open.pulling = false;
-    open.held = [];
-    for (const [method, params] of held) sessionNotice(method, params);
   } catch (err) {
-    if (mine !== generation) return;
+    if (open !== session) return;
     notice(err.message);
-    if (!open.units.length) $("events").replaceChildren(errorBox("Could not open session.", err.message, () => follow(id)));
+    const box = errorBox("Could not load session.", err.message, () => follow(id));
+    $("events").prepend(box);
   }
-}
-
-async function readHistory(params) {
-  return client.paged("agents/session.history", params, "units");
 }
 
 async function earlier() {
-  if (!open || open.from == null) return;
-  const mine = generation;
-  const first = open.units.length ? open.units[0].seq : open.seq + 1;
-  const history = await loadHistory(readHistory, {id: open.id, upto: first - 1, turns: 3});
-  if (mine !== generation) return;
-  if (history.reset) return follow(open.id);
-  if (history.unsupported) {
-    open.from = null;
-    $("earlier").hidden = true;
-    return;
-  }
+  const session = open;
+  if (!session) return;
+  const result = await session.earlier(client);
+  if (!result || open !== session) return;
+  if (result === "reset") return follow(session.id);
   const height = scroller.scrollHeight, top = scroller.scrollTop;
-  open.units = [...history.units, ...open.units];
-  open.from = history.from;
   redraw(false);
   scroller.scrollTop = top + scroller.scrollHeight - height;
 }
@@ -406,23 +400,21 @@ async function earlier() {
 function redraw(toBottom) {
   chat.reset();
   if (open.historyUnsupported) chat.note({}, "History isn't served for this session — showing live events.");
-  for (const unit of open.units) for (const event of unit.events) chat.draw(event, unit.seq);
-  const row = open.row || rows.get(open.id);
-  if (row) chat.reconcile(row.workers);
+  for (const unit of open.units) for (const event of unit.events) chat.draw(event);
   $("earlier").hidden = open.from == null;
-  drawHeader();
-  drawPending();
-  drawQueue();
+  renderActivity(open, rows);
   if (toBottom) toEnd();
 }
 
-function drawHeader() {
+function drawMeta() {
   const row = open && (open.row || rows.get(open.id));
   $("title").textContent = row ? row.title || "Untitled session" : "";
   const meta = [];
   if (row) {
     const [word] = stateOf(row);
-    meta.push(dot(row), el("span", null, row.activity ? `${word}: ${row.activity}` : word));
+    const status = outstanding && row.key === "completed" ? "Turn completed" : word;
+    meta.push(dot(row), el("span", null, row.activity ? `${status}: ${row.activity}` : status));
+    if (outstanding) meta.push(el("span", "sep", "·"), el("span", null, `${outstanding} subagent${outstanding === 1 ? "" : "s"} pending`));
     if (row.parent) {
       const parent = rows.get(row.parent);
       const link = el("button", "parent", `↑ ${parent ? parent.title || "parent" : "parent"}`);
@@ -431,7 +423,12 @@ function drawHeader() {
     }
   }
   $("meta").replaceChildren(...meta);
+}
+
+function drawHeader() {
+  drawMeta();
   drawComposer();
+  renderActivity(open, rows);
 }
 
 /* Notifications */
@@ -440,51 +437,40 @@ function notify(method, params) {
     if (params.stale || list.revision == null || params.revision !== list.revision + 1) return watch();
     applyRows(params.rows, params.removed);
     list.revision = params.revision;
-    if (open && (params.rows || []).some(row => row.parent === open.id)) drawActivity();
-    if (open && params.rows) for (const row of params.rows) if (row.id === open.id) { open.row = row; chat.reconcile(row.workers); drawHeader(); }
+    refreshActivity(params.rows);
     return drawList();
   }
-  if (open && params.session === open.id) {
-    if (open.pulling) open.held.push([method, params]);
-    else sessionNotice(method, params);
-  }
+  if (open && params.session === open.id && open.notify(method, params) === "reset") follow(open.id);
 }
 
-function sessionNotice(method, params) {
-  switch (method) {
-    case "agents/event": {
-      if (params.gap) return follow(open.id);
-      if (!(params.seq > open.seq)) return;
-      open.seq = params.seq;
-      open.units.push({seq: params.seq, events: params.events});
+function refreshActivity(changed = []) {
+  if (!open) return;
+  const row = changed.find(item => item.id === open.id);
+  if (row) {
+    open.updateRow(row);
+    drawHeader();
+  } else renderActivity(open, rows);
+}
+
+function sessionChanged(change, events) {
+  switch (change) {
+    case "ready":
+      drawHeader();
+      drawPending();
+      return drawQueue();
+    case "events": {
       const pinned = nearBottom();
-      for (const event of params.events) chat.draw(event, params.seq);
-      drawActivity();
+      for (const event of events) chat.draw(event);
+      renderActivity(open, rows);
       if (pinned) toEnd();
       return;
     }
-    case "agents/session.changed":
-      open.row = params.row; chat.reconcile(params.row.workers);
-      rows.set(params.row.id, params.row);
+    case "row":
+      rows.set(open.id, open.row);
       drawHeader();
       return drawList();
-    case "agents/pending.added":
-      open.pending.set(params.request.handle.id, params.request);
-      return drawPending();
-    case "agents/pending.answering": {
-      const request = open.pending.get(params.handle.id);
-      if (request) request.answering = true;
-      return drawPending();
-    }
-    case "agents/pending.taken":
-    case "agents/pending.resolved":
-      open.pending.delete(params.handle.id);
-      return drawPending();
-    case "agents/queue.changed": {
-      const removed = new Set(params.removed || []);
-      open.queue = [...open.queue.filter(item => !removed.has(item.id)), ...(params.added || [])];
-      return drawQueue();
-    }
+    case "pending": return drawPending();
+    case "queue": return drawQueue();
   }
 }
 
@@ -561,51 +547,6 @@ async function answer(request, choice, answers, block) {
   }
 }
 
-/* The activity: live delegated threads and the harness's running subagents
-   (romacs-agent-log-activity.el), just above the composer. */
-const LIVE = {
-  working: ["●", "working", "Working"], approval: ["◆", "you", "Needs approval"], question: ["◆", "you", "Asks you"],
-  watching: ["⏳", "", "Job"], waiting: ["👥", "", "Workers"],
-};
-
-function worker(className, slot, name, doing, onclick) {
-  const node = el("button", `worker ${className}`);
-  node.type = "button";
-  node.append(el("span", `slot ${slot[1]}`, slot[0]));
-  if (className === "thread") node.append(el("span", "icon-romacs", "◈"));
-  node.append(el("span", "name", name), el("span", "doing", doing));
-  node.title = `${name} · ${doing}`;
-  node.onclick = onclick;
-  return node;
-}
-
-const folded = new Set();  // activity sections shown as their heading alone
-
-function section(name, items) {
-  if (!items.length) return [];
-  const shut = folded.has(name);
-  const head = el("button", "activity-head", `${name} (${items.length}) ${shut ? "▸" : "▾"}`);
-  head.type = "button";
-  head.setAttribute("aria-expanded", String(!shut));
-  head.onclick = () => { if (shut) folded.delete(name); else folded.add(name); drawActivity(); };
-  return shut ? [head] : [head, ...items];
-}
-
-function drawActivity() {
-  const threads = open ? [...rows.values()].filter(row => row.parent === open.id && LIVE[row.key]) : [];
-  const subagents = open ? chat.running() : [];
-  $("activity").replaceChildren(
-    ...section("Threads", threads.map(row => {
-      const [glyph, kind, word] = LIVE[row.key];
-      return worker("thread", [glyph, kind], row.title || "Delegated thread", row.activity || word, () => visit(row.id));
-    })),
-    ...section("Subagents", subagents.map(agent => worker("subagent", ["●", ""], agent.title, agent.activity, () => {
-      if (!agent.entry) return;
-      agent.entry.scrollIntoView({block: "center", behavior: "smooth"});
-      agent.entry.classList.remove("flash"); void agent.entry.offsetWidth; agent.entry.classList.add("flash");
-    }))));
-}
-
 /* The queue: messages waiting for the turn, as the chat's composer shows them. */
 function drawQueue() {
   const items = (open ? open.queue : []).map(item => el("div", "queued", `» ${item.text}`));
@@ -622,7 +563,6 @@ function hasDraftContent() {
 
 function drawComposer() {
   drawModel();
-  drawActivity();
   const busy = Boolean(tray && tray.uploading());
   const stop = working() && !hasDraftContent() && !busy;
   $("send").dataset.mode = stop ? "stop" : "send";
@@ -644,6 +584,7 @@ async function submit(mode = "now") {
   try {
     const params = {id: open.id, text, mode, draftId: draft.id, ...(images.length ? {images} : {})};
     const result = await client.command("agents/send", params);
+    if (open?.draft !== draft) return;
     if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
       if ($("message").value === text) $("message").value = "";
       if (tray) tray.clear();
@@ -653,6 +594,7 @@ async function submit(mode = "now") {
       notice("Romacs could not confirm the message. Send again: it goes only once.");
     }
   } catch (err) {
+    if (open?.draft !== draft) return;
     notice(err.kind === "not-live" ? "This session isn't running in Romacs." : err.kind === "draft-conflict"
       ? "That draft changed: send again." : `Not sent: ${err.message}`);
     if (err.kind === "draft-conflict") open.draft = null;
@@ -717,7 +659,7 @@ const showDraft = makeDraft({client, isPinned, notice, started: id => {
 function leaveSession() {
   if (open) client.request("agents/session.close", {id: open.id}).catch(() => {});
   open = null;
-  generation++;
+  renderActivity(null, rows);
   if (tray) tray.clear();
   chat.reset();
 }

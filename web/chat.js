@@ -5,8 +5,6 @@
 import {renderMarkdown} from "./markdown.js";
 import {toolRow, toolEnded} from "./rows.js";
 import {extractPromptImages, imageThumb, imageUrl, normalizeAttachments} from "./images.js";
-import {applyWorkerEvent, createWorkers, reconcileWorkers, runningWorkers} from "./workers.js";
-
 const G = {
   prompt: "❯", steer: "↪", thinking: "💭", tool: "·", output: "⎿", running: "⋮",
   turnEnd: "✻", asks: "⚠", allowed: "✓", denied: "✗", plan: "📋", rolledBack: "↶",
@@ -66,10 +64,20 @@ export class Chat {
     this.root.replaceChildren();
     this.stream = null;      // the text or thinking block taking deltas
     this.calls = new Map();  // tool id -> {entry, rowNode, under, name, input, row, live}
-    this.workers = createWorkers();
     this.round = [];         // this round's text blocks, dimmed but the last when it ends
     this.dirty = new Set();
     this.frame = 0;
+  }
+
+  jump(id) {
+    const entry = this.calls.get(id)?.entry;
+    if (!entry) return null;
+    return () => {
+      entry.scrollIntoView({block: "center", behavior: "smooth"});
+      entry.classList.remove("flash");
+      void entry.offsetWidth;
+      entry.classList.add("flash");
+    };
   }
 
   // Where EVENT goes: under the call it belongs to (a subagent's work), else the chat.
@@ -88,8 +96,7 @@ export class Chat {
     this.stream = null;
   }
 
-  draw(event, seq = null) {
-    this.workers = applyWorkerEvent(this.workers, event, seq);
+  draw(event) {
     switch (event.type) {
       case "input": return this.input(event);
       case "incoming": return this.input(event);
@@ -330,19 +337,6 @@ export class Chat {
     if (!text) return;
     if (!call) return this.note(event, `${subagent ? "subagent" : "task"} ${text}`);
     call.under.append(el("div", "entry note", `· ${text}`));
-  }
-
-  reconcile(workers) {
-    this.workers = reconcileWorkers(this.workers, workers);
-  }
-
-  // The harness's own subagents still at work, oldest first, as the chat's
-  // activity lists them (romacs-agent-log-activity.el).
-  running() {
-    return runningWorkers(this.workers).map(agent => ({
-      ...agent,
-      entry: this.calls.get(agent.id)?.entry || null,
-    }));
   }
 
   approval(event) {

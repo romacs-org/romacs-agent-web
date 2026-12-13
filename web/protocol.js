@@ -76,14 +76,15 @@ export function connect({onWelcome, onNotify, onState}) {
   // Every reply that says `more` continues with agents/page under KEY.
   async function paged(method, params, key) {
     const first = await request(method, params);
-    const items = [...(first[key] || [])];
+    const fields = [key].flat();
+    for (const field of fields) first[field] ??= [];
     let more = first.more;
     while (typeof more === "string") {
       const page = await request("agents/page", {more});
-      items.push(...(page[key] || []));
+      for (const field of fields) first[field].push(...(page[field] || []));
       more = page.more;
     }
-    return {...first, [key]: items, more: null};
+    return {...first, more: null};
   }
 
   // Reconnect at once, as when the page comes back to the foreground.

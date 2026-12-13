@@ -20,10 +20,36 @@ phone ──https──▶ tailscale serve ──▶ server.py ──/agents─�
   `~/.config/romacs/relay.json` (`{"allow": ["LOGIN"]}`), then bridges the
   WebSocket to the agents service.
 - `web/`: the client.  `protocol.js` is the connection, `app.js` the
-  session list and followed session, `draft.js` the new-session view
+  session list and navigation, `session.js` the subscription and history,
+  `activity.js` the worker panel, `draft.js` the new-session view
   (t3code's draft thread), `chat.js` draws events as
   `romacs-agent-log.el` does, `rows.js` is `romacs-agent-rows.el`'s tool
   rows, and `markdown.js` renders assistant text.
+
+## Activity
+
+The open session owns the live roster, approvals and queue. It starts
+applying notifications once the open reply is complete. Older transcript
+pages fill in names and tool calls without holding up live activity.
+
+Claude Workflow can keep running after the parent turn completes. These
+subagents have a separate journal outside the Romacs event stream.
+For a visible Claude chat the client reads `/workflows?id=SESSION_UUID`
+every five seconds. The owner-only endpoint resolves the current native
+session through the local Romacs manifest. It reads Claude's workflow
+journals and the last 32 KiB of each outstanding worker's transcript.
+It returns counts, identifiers, labels, phases, last observed tools and
+update times. Tool arguments, output and prompts stay on the host.
+
+Pending means a start has no recorded end. An interrupted workflow may
+stay pending. The age shows when the worker file last changed. This
+supplement requires local access to both sets of files and depends on
+Claude's journal format. It leaves the board and editor state alone.
+
+## Checks
+
+Run `python3 -m unittest discover -s tests` and `node --test tests/*.test.mjs`
+with a current Node.js.
 
 ## Setup
 

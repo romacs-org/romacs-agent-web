@@ -1,4 +1,6 @@
-// Pure helpers for opening a session and handling history replies.
+import {createWorkers, applyWorkerEvent, reconcileWorkers, runningWorkers} from "./workers.js";
+
+const compatible = (a, b) => a && b && a.epoch === b.epoch && a.adapter === b.adapter;
 
 export async function loadHistory(readHistory, params) {
   try {
@@ -22,7 +24,7 @@ export function mergeOpenedSession(prev, reply, history) {
     prev &&
     prev.cursor &&
     reply.cursor &&
-    prev.cursor.epoch === reply.cursor.epoch
+    compatible(prev.cursor, reply.cursor) && prev.seq <= reply.cursor.seq
   );
   if (history.unsupported) {
     return {
@@ -40,4 +42,125 @@ export function mergeOpenedSession(prev, reply, history) {
     seq: reply.cursor.seq,
     historyUnsupported: false,
   };
+}
+
+// One subscription. State is live as soon as the open pages arrive.
+// The immutable history prefix can arrive later, even after a live turn.
+export class Session {
+  constructor(id, row, changed = () => {}) {
+    this.id = id;
+    this.changed = changed;
+    this.units = [];
+    this.pending = new Map();
+    this.queue = [];
+    this.held = [];
+    this.workers = createWorkers();
+    this.updateRow(row);
+  }
+
+  get running() { return runningWorkers(this.workers); }
+
+  updateRow(row) {
+    this.row = row;
+    this.workers = reconcileWorkers(this.workers, row?.workers);
+  }
+
+  async start(client, previous) {
+    const reply = await client.paged("agents/session.open", {id: this.id}, ["pending", "queue", "answering"]);
+    this.cursor = reply.cursor;
+    this.seq = reply.cursor.seq;
+    this.revision = reply.revision;
+    this.workers = createWorkers();
+    this.updateRow(reply.row || this.row);
+    this.openWorkers = this.row?.workers;
+    for (const request of reply.pending || []) this.pending.set(request.handle.id, request);
+    for (const handle of reply.answering || []) this.answering(handle);
+    this.queue = reply.queue || [];
+    const held = this.held;
+    this.held = null;
+    for (const [method, params] of held) {
+      if (this.notify(method, params) === "reset") return "reset";
+    }
+    this.changed("ready");
+    const history = await this.history(client, this.cursor.seq);
+    if (history.reset) return "reset";
+    const prefix = mergeOpenedSession(previous, reply, history);
+    this.historyUnsupported = prefix.historyUnsupported;
+    this.prepend(prefix);
+  }
+
+  async history(client, upto) {
+    return loadHistory(async params => {
+      const reply = await client.paged("agents/session.history", params, "units");
+      if (reply.cursor && !compatible(reply.cursor, this.cursor)) return {reset: true};
+      return reply;
+    }, {id: this.id, upto, turns: 3});
+  }
+
+  async earlier(client) {
+    if (this.from == null || this.loading) return;
+    this.loading = true;
+    try {
+      const history = await this.history(client, this.from - 1);
+      if (history.reset) return "reset";
+      this.prepend(history);
+      return "history";
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  prepend({units, from}) {
+    this.units = [...units, ...this.units];
+    this.from = from;
+    this.workers = createWorkers();
+    // The opening roster may be the only start we have for a worker.
+    // Seed it after historical starts supply names, before live progress.
+    let index = 0;
+    while (index < this.units.length && this.units[index].seq <= this.cursor.seq) this.track(this.units[index++]);
+    this.workers = reconcileWorkers(this.workers, this.openWorkers);
+    for (; index < this.units.length; index++) this.track(this.units[index]);
+    this.updateRow(this.row);
+  }
+
+  track(unit) {
+    for (const event of unit.events) this.workers = applyWorkerEvent(this.workers, event, unit.seq);
+  }
+
+  answering(handle) {
+    const request = this.pending.get(handle.id);
+    if (request) this.pending.set(handle.id, {...request, answering: true});
+  }
+
+  notify(method, params) {
+    if (this.held) { this.held.push([method, params]); return; }
+    if (params.revision != null && this.revision != null) {
+      if (params.revision <= this.revision) return;
+      if (params.revision !== this.revision + 1) return "reset";
+      this.revision = params.revision;
+    }
+    switch (method) {
+      case "agents/event":
+        if (params.gap) return "reset";
+        if (params.seq <= this.seq) return;
+        this.seq = params.seq;
+        this.units.push(params);
+        this.track(params);
+        return this.changed("events", params.events);
+      case "agents/session.changed":
+        this.updateRow(params.row);
+        return this.changed("row");
+      case "agents/queue.changed": {
+        const removed = new Set(params.removed);
+        this.queue = [...this.queue.filter(item => !removed.has(item.id)), ...(params.added || [])];
+        return this.changed("queue");
+      }
+      case "agents/pending.added": this.pending.set(params.request.handle.id, params.request); break;
+      case "agents/pending.answering": this.answering(params.handle); break;
+      case "agents/pending.taken":
+      case "agents/pending.resolved": this.pending.delete(params.handle.id); break;
+      default: return;
+    }
+    this.changed("pending");
+  }
 }

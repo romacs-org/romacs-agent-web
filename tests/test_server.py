@@ -104,6 +104,43 @@ class ServerIntegrationTest(unittest.TestCase):
         self.thread.join(timeout=2)
         self.tmp.cleanup()
 
+    def test_workflow_activity(self):
+        session = "eb730931-972d-4e8d-bbbb-9efccc3d75f3"
+        root = Path(self.tmp.name)
+        self.srv.sessions = root / "agents"
+        folder = self.srv.sessions / session
+        folder.mkdir(parents=True)
+        manifest = dict(id=session, harness="claude", harnessSession=session,
+                        configDir=str(root), cwd="/my/project_1/")
+        (folder / "manifest.json").write_text(json.dumps(manifest))
+        run = root / "projects/-my-project-1" / session / "subagents/workflows/wf_123-abc"
+        run.mkdir(parents=True)
+        journal = run / "journal.jsonl"
+        with journal.open("w") as stream:
+            for agent in ("a1", "a2"):
+                print(json.dumps(dict(type="started", agentId=agent, label="check", phase="Review")), file=stream)
+            print(json.dumps(dict(type="result", agentId="a1", result="private")), file=stream)
+            stream.write('{"type":"res')
+        tool = dict(type="tool_use", name="Read", input={"path": "private"})
+        (run / "agent-a2.jsonl").write_text(json.dumps(dict(type="assistant", message=dict(content=[tool]))) + "\n")
+
+        def get(sid=session, login="owner@example"):
+            request = f"GET /workflows?id={sid} HTTP/1.0\r\nTailscale-User-Login: {login}\r\n\r\n"
+            return parse_response(send_http(self.http_sock, request.encode()))
+
+        self.assertEqual(get(login="other")[0], 403)
+        self.assertEqual(get("../bad")[0], 400)
+        status, _, body = get()
+        self.assertEqual(status, 200)
+        self.assertNotIn(b"private", body)
+        group, = json.loads(body)
+        self.assertEqual((group["total"], group["finished"]), (2, 1))
+        worker, = group["workers"]
+        self.assertEqual((worker["title"], worker["activity"]), ("check", "Read"))
+        with journal.open("a") as stream:
+            stream.write('ult","agentId":"a2"}\n')
+        self.assertEqual(json.loads(get()[2])[0]["workers"], [])
+
     def test_owner_check_and_static_serving(self):
         forbidden = send_http(self.http_sock, b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
         self.assertTrue(forbidden.startswith(b"HTTP/1.0 403 "))
