@@ -79,8 +79,8 @@ async function watch() {
     if (reply.reset || list.revision == null) rows.clear();
     applyRows(reply.rows, reply.removed);
     list.revision = reply.revision;
-    list.status = "ready";
-    list.error = null;
+    list.status = "ready"; list.error = null;
+    if (open && rows.has(open.id)) { open.row = rows.get(open.id); chat.reconcile(open.row.workers); drawHeader(); }
     drawList();
   } catch (err) {
     if (mine !== list.seq) return;
@@ -406,7 +406,9 @@ async function earlier() {
 function redraw(toBottom) {
   chat.reset();
   if (open.historyUnsupported) chat.note({}, "History isn't served for this session — showing live events.");
-  for (const unit of open.units) for (const event of unit.events) chat.draw(event);
+  for (const unit of open.units) for (const event of unit.events) chat.draw(event, unit.seq);
+  const row = open.row || rows.get(open.id);
+  if (row) chat.reconcile(row.workers);
   $("earlier").hidden = open.from == null;
   drawHeader();
   drawPending();
@@ -439,7 +441,7 @@ function notify(method, params) {
     applyRows(params.rows, params.removed);
     list.revision = params.revision;
     if (open && (params.rows || []).some(row => row.parent === open.id)) drawActivity();
-    if (open && params.rows) for (const row of params.rows) if (row.id === open.id) { open.row = row; drawHeader(); }
+    if (open && params.rows) for (const row of params.rows) if (row.id === open.id) { open.row = row; chat.reconcile(row.workers); drawHeader(); }
     return drawList();
   }
   if (open && params.session === open.id) {
@@ -456,13 +458,13 @@ function sessionNotice(method, params) {
       open.seq = params.seq;
       open.units.push({seq: params.seq, events: params.events});
       const pinned = nearBottom();
-      for (const event of params.events) chat.draw(event);
+      for (const event of params.events) chat.draw(event, params.seq);
       drawActivity();
       if (pinned) toEnd();
       return;
     }
     case "agents/session.changed":
-      open.row = params.row;
+      open.row = params.row; chat.reconcile(params.row.workers);
       rows.set(params.row.id, params.row);
       drawHeader();
       return drawList();
@@ -598,6 +600,7 @@ function drawActivity() {
       return worker("thread", [glyph, kind], row.title || "Delegated thread", row.activity || word, () => visit(row.id));
     })),
     ...section("Subagents", subagents.map(agent => worker("subagent", ["●", ""], agent.title, agent.activity, () => {
+      if (!agent.entry) return;
       agent.entry.scrollIntoView({block: "center", behavior: "smooth"});
       agent.entry.classList.remove("flash"); void agent.entry.offsetWidth; agent.entry.classList.add("flash");
     }))));
@@ -822,12 +825,8 @@ $("switch-new").onclick = () => {
 
 initLightbox();
 tray = makeTray({
-  container: $("attachments"),
-  input: $("attach-file"),
-  trigger: $("attach"),
-  textarea: $("message"),
-  onChange: drawComposer,
-  notice,
+  container: $("attachments"), input: $("attach-file"), trigger: $("attach"),
+  textarea: $("message"), onChange: drawComposer, notice,
 });
 
 drawList();

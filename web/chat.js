@@ -5,6 +5,7 @@
 import {renderMarkdown} from "./markdown.js";
 import {toolRow, toolEnded} from "./rows.js";
 import {extractPromptImages, imageThumb, imageUrl, normalizeAttachments} from "./images.js";
+import {applyWorkerEvent, createWorkers, reconcileWorkers, runningWorkers} from "./workers.js";
 
 const G = {
   prompt: "❯", steer: "↪", thinking: "💭", tool: "·", output: "⎿", running: "⋮",
@@ -65,6 +66,7 @@ export class Chat {
     this.root.replaceChildren();
     this.stream = null;      // the text or thinking block taking deltas
     this.calls = new Map();  // tool id -> {entry, rowNode, under, name, input, row, live}
+    this.workers = createWorkers();
     this.round = [];         // this round's text blocks, dimmed but the last when it ends
     this.dirty = new Set();
     this.frame = 0;
@@ -86,7 +88,8 @@ export class Chat {
     this.stream = null;
   }
 
-  draw(event) {
+  draw(event, seq = null) {
+    this.workers = applyWorkerEvent(this.workers, event, seq);
     switch (event.type) {
       case "input": return this.input(event);
       case "incoming": return this.input(event);
@@ -316,12 +319,7 @@ export class Chat {
     const call = this.calls.get(event.id) || [...this.calls.values()].find(each => each.task && each.task === event.task);
     if (call && event.state === "started" && event.task) call.task = event.task;
     const subagent = event.subagent || (call && call.subagent);
-    if (call && subagent) {
-      call.subagent = true;
-      if (event.title) call.title = event.title;
-      if (["completed", "failed", "stopped"].includes(event.state)) call.taskEnded = true;
-      if (event.state === "progress" && event.activity) call.activity = event.activity;
-    }
+    if (call && subagent) call.subagent = true;
     let text = null;
     if (event.state === "backgrounded") text = "moved to the background";
     else if (event.state === "progress" && event.activity && !subagent && !(call && call.activity === event.activity)) text = `now: ${event.activity}`;
@@ -334,13 +332,16 @@ export class Chat {
     call.under.append(el("div", "entry note", `· ${text}`));
   }
 
+  reconcile(workers) {
+    this.workers = reconcileWorkers(this.workers, workers);
+  }
+
   // The harness's own subagents still at work, oldest first, as the chat's
   // activity lists them (romacs-agent-log-activity.el).
   running() {
-    return [...this.calls.values()].filter(call => call.subagent && !call.ended && !call.taskEnded).map(call => ({
-      entry: call.entry,
-      title: call.title || (call.input && (call.input.description || call.input.subagent_type)) || "Subagent",
-      activity: call.activity || "Working",
+    return runningWorkers(this.workers).map(agent => ({
+      ...agent,
+      entry: this.calls.get(agent.id)?.entry || null,
     }));
   }
 
