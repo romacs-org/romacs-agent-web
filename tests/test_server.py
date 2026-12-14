@@ -141,6 +141,20 @@ class ServerIntegrationTest(unittest.TestCase):
             stream.write('ult","agentId":"a2"}\n')
         self.assertEqual(json.loads(get()[2])[0]["workers"], [])
 
+    def test_cold_load_can_queue_the_module_graph(self):
+        # Tailscale opens a Unix connection per concurrent HTTP/2 request.
+        with server.Server(str(self.http_sock.with_suffix(".burst")), server.Handler) as listener:
+            pending = []
+            try:
+                for _ in server.WEB.glob("*.js"):
+                    peer = socket.socket(socket.AF_UNIX)
+                    pending.append(peer)
+                    peer.setblocking(False)
+                    peer.connect(listener.server_address)
+            finally:
+                for peer in pending:
+                    peer.close()
+
     def test_owner_check_and_static_serving(self):
         forbidden = send_http(self.http_sock, b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
         self.assertTrue(forbidden.startswith(b"HTTP/1.0 403 "))

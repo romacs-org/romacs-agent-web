@@ -297,6 +297,7 @@ def tailnet_owner():
 
 
 class Server(socketserver.ThreadingUnixStreamServer):
+    request_queue_size = 64  # Parallel module fetches arrive together over Tailscale.
     daemon_threads = True
     sessions = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "romacs/agents"
     relay_path = RELAY
