@@ -575,3 +575,18 @@ button.worker:hover { background: var(--accent-strong); }
 .code-header, .details .label { display: flex; align-items: center; justify-content: space-between; }
 .code-header { padding: 0 0.25rem 0 0.75rem; color: var(--muted-foreground); font: 0.75rem var(--font-mono); border-bottom: 1px solid var(--border); user-select: none; }
 .markdown .code-block pre { margin: 0; border: 0; }
+
+/* Quote the selected reply text into the composer. */
+.quote-btn {
+  position: absolute; left: 50%; bottom: calc(100% + 0.5rem); z-index: 6;
+  transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 0.375rem;
+  min-height: 2.5rem; padding: 0 1rem;
+  border: 1px solid var(--input); border-radius: 999px;
+  background: #1a1a1a; color: var(--foreground);
+  font: inherit; font-size: 0.875rem; font-weight: 500;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 50%);
+  user-select: none; -webkit-user-select: none; touch-action: manipulation;
+}
+.quote-btn svg { width: 1rem; height: 1rem; }
+.quote-btn:hover { background: #222; }
