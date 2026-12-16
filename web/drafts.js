@@ -32,8 +32,10 @@ function get(key) {
 }
 
 function put(key, value) {
-  memory.set(key, value);
-  return store(key, value);
+  const saved = store(key, value);
+  if (saved) memory.delete(key);
+  else memory.set(key, value);
+  return saved;
 }
 
 export function readDraft(id) {

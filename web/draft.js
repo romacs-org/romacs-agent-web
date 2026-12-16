@@ -76,7 +76,7 @@ export function makeDraft({client, isPinned, notice, started}) {
 
   function displayProjects() {
     if (!$("projects").hidden) drawProjects();
-    if (!choice.cwd && projects.length) choice.cwd = matchProjects(projects, "", pinned)[0].cwd;
+    if (!choice.cwd && projects.length) choose({...choice, cwd: matchProjects(projects, "", pinned)[0].cwd});
     drawProject();
   }
 

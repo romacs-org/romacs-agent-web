@@ -101,3 +101,12 @@ test("blocked storage still keeps drafts for the page", async () => {
     fail = "";
   }
 });
+
+test("a late send cannot delete a newer draft from another tab", async () => {
+  backing.clear();
+  const first = await reload(), second = await reload();
+  first.writeDraft("a", "sending");
+  second.writeDraft("a", "next");
+  first.clearDraft("a", "sending");
+  assert.equal((await reload()).readDraft("a"), "next");
+});

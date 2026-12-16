@@ -1,3 +1,5 @@
+import {readDraft, writeDraft, clearDraft} from "./drafts.js";
+import {initQuote} from "./quote.js";
 import {notice} from "./notice.js";
 import {pasteText} from "./clipboard.js";
 // The phone client: the session list and one followed session, mirrored from
@@ -84,7 +86,8 @@ async function welcome(reply) {
   loadProviders(client).then(() => { if (open) drawHeader(); }).catch(() => {});
   watch();
   if (open) follow(open.id);
-  else if (window.history.state && window.history.state.id) follow(window.history.state.id);
+  else if (window.history.state?.id) follow(window.history.state.id);
+  else if (window.history.state?.draft && document.body.dataset.view !== "draft") draft();
 }
 
 /* The list */
@@ -397,8 +400,9 @@ async function follow(id, retry = true) {
   const previous = open?.id === id ? open : null;
   if (!previous) {
     leaveSession();
-    $("message").value = "";
+    $("message").value = readDraft(id);
   }
+  const saved = recent.get(id);
   const session = new Session(id, rows.get(id), (change, events) => {
     if (open === session) sessionChanged(change, events);
   });
@@ -410,6 +414,12 @@ async function follow(id, retry = true) {
   drawPending();
   drawQueue();
   drawList();
+  if (!previous && saved) {
+    drawTranscript(saved.history);
+    $("earlier").hidden = saved.history.from == null;
+    $("earlier").disabled = true;
+    restorePosition(saved.top);
+  }
   try {
     const result = await session.start(client, previous, recent);
     if (open !== session) return;
@@ -418,7 +428,13 @@ async function follow(id, retry = true) {
       if (retry) return follow(id, false);
       throw new Error("Session history changed again. Reopen to refresh.");
     }
-    redraw(true);
+    if (!previous && saved && session.reused === saved.history && session.units.length === saved.history.units.length) {
+      $("earlier").disabled = false;
+      return;
+    }
+    const top = session.resumed ? readingPosition() : null;
+    redraw();
+    restorePosition(top);
   } catch (err) {
     if (open !== session) return;
     notice(err.message);
@@ -434,17 +450,22 @@ async function earlier() {
   if (!result || open !== session) return;
   if (result === "reset") return follow(session.id);
   const height = scroller.scrollHeight, top = scroller.scrollTop;
-  redraw(false);
+  redraw();
   scroller.scrollTop = top + scroller.scrollHeight - height;
 }
 
-function redraw(toBottom) {
+function drawTranscript(history) {
   chat.reset();
-  if (open.historyUnsupported) chat.note({}, "History isn't served for this session — showing live events.");
-  for (const unit of open.units) for (const event of unit.events) chat.draw(event);
+  if (history.historyUnsupported) chat.note({}, "History isn't served for this session — showing live events.");
+  for (const unit of history.units) for (const event of unit.events) chat.draw(event);
+  if (chat.stream) chat.flushNow(chat.stream);
+}
+
+function redraw() {
+  drawTranscript(open);
+  $("earlier").disabled = false;
   $("earlier").hidden = open.from == null;
   renderActivity(open, rows);
-  if (toBottom) toEnd();
 }
 
 function drawMeta() {
@@ -633,13 +654,16 @@ async function submit(mode = "now") {
   try {
     const params = {id: open.id, text, mode, draftId: draft.id, ...(images.length ? {images} : {})};
     const result = await client.command("agents/send", params);
-    if (open?.draft !== draft) return;
     if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
+      clearDraft(params.id, text);
+      if (open?.id !== params.id) return;
       if ($("message").value === text) $("message").value = "";
+      if (open.draft !== draft) return;
       if (tray) tray.clear();
       open.draft = null;
       toEnd();
     } else {
+      if (open?.draft !== draft) return;
       notice("Romacs could not confirm the message. Send again: it goes only once.");
     }
   } catch (err) {
@@ -706,7 +730,10 @@ const showDraft = makeDraft({client, isPinned, notice, started: id => {
 }});
 
 function leaveSession() {
-  if (open) client.request("agents/session.close", {id: open.id}).catch(() => {});
+  if (open) {
+    open.remember(recent, readingPosition());
+    client.request("agents/session.close", {id: open.id}).catch(() => {});
+  }
   open = null;
   renderActivity(null, rows);
   if (tray) tray.clear();
@@ -744,6 +771,11 @@ for (const button of document.querySelectorAll(".paste")) {
 const scroller = $("scroller");
 const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; };
 const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
+const readingPosition = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2 ? null : scroller.scrollTop;
+function restorePosition(top) {
+  scroller.scrollTop = top ?? scroller.scrollHeight;
+  pinned = nearBottom();
+}
 let pinned = true;
 scroller.addEventListener("scroll", () => { pinned = nearBottom(); }, {passive: true});
 addEventListener("resize", () => { if (open && pinned) toEnd(); });
@@ -789,7 +821,11 @@ const release = () => { clearTimeout(holdTimer); send.classList.remove("holding"
 for (const type of ["pointerup", "pointerleave", "pointercancel"]) send.addEventListener(type, release);
 send.addEventListener("click", event => { if (held) { event.preventDefault(); held = false; } });
 send.addEventListener("contextmenu", event => event.preventDefault());
-$("message").oninput = drawComposer;
+$("message").oninput = () => {
+  if (open) writeDraft(open.id, $("message").value);
+  drawComposer();
+};
+initQuote();
 $("message").onkeydown = event => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }
 };

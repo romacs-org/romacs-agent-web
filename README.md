@@ -34,8 +34,14 @@ service confirms its generation, the client can show the saved board
 while fetching changes since its revision. Clearing site data removes
 the snapshots. If storage is unavailable the client requests the full list.
 
-Up to four recent conversation histories stay in tab memory. Reopening
-always requests live state and checks the history cursor before reuse.
+Unsent text is stored in this browser’s local storage per conversation.
+New chats have a separate draft and remember their project and model.
+Image attachments are not saved. Select text in an assistant reply and
+tap Quote to insert it into the draft without sending.
+
+Up to four recent conversation histories and reading positions stay in
+tab memory. Switching back displays the cached conversation immediately. Reopening
+requests live state and checks the history cursor before merging updates.
 Reloading the page drops these histories.
 
 ## Activity

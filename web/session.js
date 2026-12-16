@@ -94,7 +94,7 @@ export class Session {
   async openHistory(client, recent) {
     const {seq} = this.cursor;
     const saved = recent?.get(this.id);
-    recent?.delete(this.id);
+
     let history;
     if (saved && compatible(saved.cursor, this.cursor) && saved.cursor.seq <= seq) {
       const after = saved.cursor.seq;
@@ -106,12 +106,31 @@ export class Session {
         }
       }
     }
+    this.resumed = !!history;
+    this.reused = history === saved?.history ? history : null;
     history ??= await this.history(client, seq);
-    if (recent && history.complete && !history.reset && !history.unsupported && history.units.length <= 4000) {
-      recent.set(this.id, {cursor: this.cursor, history});
-      if (recent.size > 4) recent.delete(recent.keys().next().value);
+    this.complete = history.complete && !history.reset && !history.unsupported;
+    if (recent && recent.get(this.id) === saved) {
+      recent.delete(this.id);
+      if (this.complete) this.checkpoint(recent, this.cursor, history, this.resumed ? saved.top : null);
     }
     return history;
+  }
+
+  // Only checkpoint a fully joined history and live stream. Include pages
+  // loaded with Earlier so the saved scroll offset has the same origin.
+  remember(recent, top) {
+    if (!this.complete || this.units.length > 4000) return;
+    const cursor = {...this.cursor, seq: this.seq};
+    const history = {units: this.units.slice(), from: this.from, complete: true};
+    this.checkpoint(recent, cursor, history, top);
+  }
+
+  checkpoint(recent, cursor, history, top) {
+    if (history.units.length > 4000) return;
+    recent.delete(this.id);
+    recent.set(this.id, {cursor, history, top});
+    if (recent.size > 4) recent.delete(recent.keys().next().value);
   }
 
   async history(client, upto, after) {
@@ -131,6 +150,7 @@ export class Session {
     try {
       const history = await this.history(client, this.from - 1);
       if (history.reset) return "reset";
+      this.complete &&= history.complete;
       this.prepend(history);
       return "history";
     } finally {

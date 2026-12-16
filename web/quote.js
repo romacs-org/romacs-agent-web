@@ -41,7 +41,15 @@ export function initQuote({
   field = document.getElementById("message"),
   button = document.getElementById("quote"),
 } = {}) {
-  let text = "", pressing = false;
+  let text = "", pressing = false, caret = null;
+  // Selecting a reply can reset the browser's textarea selection to zero.
+  function rememberCaret() {
+    if (selectedReply(document.getSelection(), root)) return;
+    caret = {value: field.value, start: field.selectionStart, end: field.selectionEnd};
+  }
+  for (const type of ["input", "selectionchange", "keyup", "pointerup"]) {
+    field.addEventListener(type, rememberCaret);
+  }
   const show = () => { button.hidden = !text; };
 
   // Tapping the button may collapse the selection on touch screens before
@@ -61,6 +69,7 @@ export function initQuote({
     pressing = false;
     const quote = quoteMarkdown(text);
     if (!quote || document.body.dataset.view !== "thread") return clear();
+    if (caret?.value === field.value) field.setSelectionRange(caret.start, caret.end);
     const error = insertQuote(field, quote);
     if (error) return notice(error);
     clear();
@@ -76,7 +85,7 @@ export function initQuote({
       selection.removeAllRanges();
     }
   }
-  new MutationObserver(clear).observe(document.body, {attributes: true, attributeFilter: ["data-view"]});
+  new MutationObserver(() => { caret = null; clear(); }).observe(document.body, {attributes: true, attributeFilter: ["data-view"]});
   addEventListener("popstate", clear);
   return {clear};
 }

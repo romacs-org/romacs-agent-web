@@ -161,3 +161,29 @@ test("incomplete replay never seeds a history checkpoint", async () => {
   await new Session("s", row).start(client, null, recent);
   assert.equal(recent.size, 0);
 });
+
+test("returning to older turns keeps the reading position and joins live events once", async () => {
+  const recent = new Map();
+  const client = {paged: async (method, params) => {
+    if (method.endsWith("open")) return reply;
+    const seq = params.upto;
+    return {cursor: {...cursor, seq}, units: [{seq, events: []}], from: seq};
+  }};
+  const first = new Session("s", row);
+  await first.start(client, null, recent);
+  await first.earlier(client);
+  first.notify("agents/event", {revision: 1, seq: 11, events: []});
+  first.remember(recent, 320);
+  const reopened = new Session("s", row);
+  await reopened.start({paged: async method => {
+    assert.equal(method, "agents/session.open");
+    return {...reply, cursor: {...cursor, seq: 11}};
+  }}, null, recent);
+  assert.deepEqual(reopened.units.map(u => u.seq), [9, 10, 11]);
+  assert.equal(recent.get("s").top, 320);
+  assert.equal(reopened.from, 9);
+  const fresh = new Session("s", row);
+  await fresh.start(client, null, recent);
+  assert.equal(fresh.resumed, false);
+  assert.equal(recent.get("s").top, null);
+});
