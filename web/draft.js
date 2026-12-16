@@ -2,6 +2,7 @@
 // PROJECT?" over a composer whose chip chooses the model.  The first message
 // starts the session (agents/start).
 
+import {cached, save} from "./cache.js";
 import {fillProviders, fillModels, fillEfforts, linkPickers, modelLabel} from "./models.js";
 import {projectOf} from "./list.js";
 
@@ -26,6 +27,12 @@ function el(tag, className, text) {
 export function makeDraft({client, isPinned, notice, started}) {
   const $ = id => document.getElementById(id);
   let projects = [];
+  let loading = false, sending = false;
+  cached("projects").then(saved => {
+    if (projects.length || !Array.isArray(saved) || !saved.every(p => typeof p?.cwd === "string")) return;
+    projects = saved;
+    if (document.body.dataset.view === "draft") displayProjects();
+  });
   let choice = {cwd: "", provider: "", model: "", effort: ""};
   const pinned = project => isPinned("project", projectOf(project));
 
@@ -45,16 +52,25 @@ export function makeDraft({client, isPinned, notice, started}) {
   }
 
   function drawSend() {
-    $("draft-send").disabled = !choice.cwd || !$("draft-message").value.trim();
+    $("draft-send").disabled = sending || !choice.cwd || !$("draft-message").value.trim();
   }
 
   async function loadProjects() {
+    if (loading) return;
+    loading = true;
     try {
       const reply = await client.paged("agents/projects.list", {}, "projects");
       projects = reply.projects || [];
+      save("projects", projects);
     } catch (err) {
       notice(`Could not list projects: ${err.message}`);
     }
+    loading = false;
+    displayProjects();
+  }
+
+  function displayProjects() {
+    if (!$("projects").hidden) drawProjects();
     if (!choice.cwd && projects.length) choice.cwd = matchProjects(projects, "", pinned)[0].cwd;
     drawProject();
   }
@@ -96,7 +112,8 @@ export function makeDraft({client, isPinned, notice, started}) {
   async function start(event) {
     event.preventDefault();
     const prompt = $("draft-message").value.trim();
-    if (!choice.cwd || !prompt) return;
+    if (sending || !choice.cwd || !prompt) return;
+    sending = true;
     $("draft-send").disabled = true;
     try {
       const params = {cwd: choice.cwd, prompt};
@@ -107,6 +124,7 @@ export function makeDraft({client, isPinned, notice, started}) {
     } catch (err) {
       notice(`Not started: ${err.message}`);
     } finally {
+      sending = false;
       drawSend();
     }
   }
@@ -129,7 +147,7 @@ export function makeDraft({client, isPinned, notice, started}) {
   // Show the draft; FROM ({cwd, provider, model, effort}) seeds its choices.
   return function show(from) {
     if (from) choice = {cwd: from.cwd || "", provider: from.provider || "", model: from.model || "", effort: from.effort || ""};
-    drawProject();
+    displayProjects();
     drawModel();
     loadProjects();
     $("draft-message").focus();

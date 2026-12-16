@@ -131,3 +131,33 @@ test("older pages use the negative from cursor once and keep concurrent events",
   assert.deepEqual(session.units.map(u => u.seq), [-60, -42, 11]);
   assert.equal(session.running[0].title, "Audit");
 });
+
+test("reopening checks live state, reuses history and fills only a same-epoch gap", async () => {
+  const recent = new Map();
+  const reads = [];
+  async function visit(seq, epoch = "one") {
+    const session = new Session("s", row);
+    const current = {...cursor, seq, epoch};
+    await session.start({paged: async (method, params) => {
+      if (method.endsWith("open")) return {...reply, cursor: current, queue: [{id: seq}]};
+      reads.push(params);
+      return {cursor: current, units: [{seq, events: []}], from: -10};
+    }}, null, recent);
+    assert.deepEqual(session.queue, [{id: seq}]);
+    return session.units.map(unit => unit.seq);
+  }
+  assert.deepEqual(await visit(10), [10]);
+  assert.deepEqual(await visit(10), [10]);
+  assert.deepEqual(await visit(11), [10, 11]);
+  assert.deepEqual(await visit(12, "two"), [12]);
+  assert.deepEqual(reads, [{id: "s", upto: 10, turns: 3}, {id: "s", upto: 11, after: 10},
+    {id: "s", upto: 12, turns: 3}]);
+});
+
+test("incomplete replay never seeds a history checkpoint", async () => {
+  const recent = new Map();
+  const client = {paged: async method => method.endsWith("open") ? reply :
+    {cursor: {...cursor, seq: 9}, units: []}};
+  await new Session("s", row).start(client, null, recent);
+  assert.equal(recent.size, 0);
+});

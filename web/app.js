@@ -2,6 +2,7 @@
 // the Romacs agents service (doc/agent-protocol.org) as its own client model
 // (romacs-agent-client.el) mirrors it.
 
+import {cached, save} from "./cache.js";
 import {connect, uuid} from "./protocol.js";
 import {URGENT, stateOf, kindOf, isSettled, buildListView} from "./list.js";
 import {Chat} from "./chat.js";
@@ -41,6 +42,9 @@ function dot(row) {
 /* State */
 const rows = new Map();          // id -> row
 let list = {status: "loading", error: null, revision: null, generation: null, seq: 0};
+const recent = new Map();
+let checkpoint = cached("board");
+let heldRows = null;
 let open = null;                 // the followed session
 let query = "";
 let settledView = !!(window.history.state && window.history.state.settled);  // the Settled section shows
@@ -60,8 +64,20 @@ function connectionState(state, err) {
 }
 
 async function welcome(reply) {
+  if (checkpoint) {
+    const saved = await checkpoint;
+    checkpoint = null;
+    if (saved && saved.generation === reply.server.generation && Number.isSafeInteger(saved.revision)
+        && Array.isArray(saved.rows) && saved.rows.every(row => typeof row?.id === "string")) {
+      applyRows(saved.rows);
+      list.generation = saved.generation;
+      list.revision = saved.revision;
+    }
+  }
   if (reply.server.generation !== list.generation) {
-    list = {...list, revision: null, generation: reply.server.generation};
+    rows.clear();
+    recent.clear();
+    list = {...list, status: "loading", revision: null, generation: reply.server.generation};
   }
   loadProviders(client).then(() => { if (open) drawHeader(); }).catch(() => {});
   watch();
@@ -72,6 +88,7 @@ async function welcome(reply) {
 /* The list */
 async function watch() {
   const mine = ++list.seq;
+  heldRows = [];
   if (list.status !== "ready") {
     list.status = "loading";
     list.error = null;
@@ -81,14 +98,25 @@ async function watch() {
   try {
     const reply = await client.paged("agents/sessions.watch", params, ["rows", "removed"]);
     if (mine !== list.seq) return;
-    if (reply.reset || list.revision == null) rows.clear();
+    const reset = reply.reset || list.revision == null;
+    if (reset) rows.clear();
     applyRows(reply.rows, reply.removed);
     list.revision = reply.revision;
+    const pending = heldRows;
+    heldRows = null;
     list.status = "ready"; list.error = null;
     refreshActivity(reply.rows);
+    for (const change of pending) {
+      if (!applyChange(change)) return watch();
+    }
+    // Checkpoint once per subscription, never per streaming event.
+    if (reset || reply.rows.length || reply.removed.length || pending.length) {
+      save("board", {generation: list.generation, revision: list.revision, rows: [...rows.values()]});
+    }
     drawList();
   } catch (err) {
     if (mine !== list.seq) return;
+    heldRows = null;
     list.status = "error";
     list.error = err.message || "Request failed";
     if (rows.size) notice(`Could not refresh sessions: ${list.error}`);
@@ -101,7 +129,17 @@ function applyRows(changed = [], removed = []) {
   for (const id of removed) rows.delete(typeof id === "string" ? id : id.id);
 }
 
-function drawList() { whenStill(paintList); }
+const phone = matchMedia("(max-width: 767px)");
+phone.addEventListener("change", drawList);
+document.addEventListener("visibilitychange", drawList);
+let frame = null;
+function drawList() {
+  if (frame != null || document.hidden || (phone.matches && document.body.dataset.view !== "list")) return;
+  frame = requestAnimationFrame(() => {
+    frame = null;
+    whenStill(paintList);
+  });
+}
 
 function errorBox(headline, detail, onRetry) {
   const box = el("div", "empty empty-error");
@@ -149,7 +187,7 @@ function paintList() {
   $("settled").textContent = settledView ? "‹ Active" : `Settled ${view.settledCount}`;
   $("settled").hidden = !settledView && !view.settledCount;
   $("settle-finished").textContent = `Settle ${finished.length}`;
-  $("settle-finished").hidden = !finished.length;
+  $("settle-finished").hidden = !finished.length || list.status !== "ready";
 }
 
 /* Folds: as the user left a thread, else shut.  (The board opens one
@@ -371,9 +409,10 @@ async function follow(id, retry = true) {
   drawQueue();
   drawList();
   try {
-    const result = await session.start(client, previous);
+    const result = await session.start(client, previous, recent);
     if (open !== session) return;
     if (result === "reset") {
+      recent.delete(id);
       if (retry) return follow(id, false);
       throw new Error("Session history changed again. Reopen to refresh.");
     }
@@ -432,12 +471,20 @@ function drawHeader() {
 }
 
 /* Notifications */
+function applyChange(params) {
+  if (params.stale || list.revision == null) return false;
+  if (params.revision <= list.revision) return true;
+  if (params.revision !== list.revision + 1) return false;
+  applyRows(params.rows, params.removed);
+  list.revision = params.revision;
+  refreshActivity(params.rows);
+  return true;
+}
+
 function notify(method, params) {
   if (method === "agents/sessions.changed") {
-    if (params.stale || list.revision == null || params.revision !== list.revision + 1) return watch();
-    applyRows(params.rows, params.removed);
-    list.revision = params.revision;
-    refreshActivity(params.rows);
+    if (heldRows) return heldRows.push(params);
+    if (!applyChange(params)) return watch();
     return drawList();
   }
   if (open && params.session === open.id && open.notify(method, params) === "reset") follow(open.id);

@@ -26,6 +26,18 @@ phone ──https──▶ tailscale serve ──▶ server.py ──/agents─�
   `romacs-agent-log.el` does, `rows.js` is `romacs-agent-rows.el`'s tool
   rows, and `markdown.js` renders assistant text.
 
+## Browser storage
+
+The browser stores the project picker and a session board snapshot in
+IndexedDB. This includes session titles, paths and activity. After the
+service confirms its generation, the client can show the saved board
+while fetching changes since its revision. Clearing site data removes
+the snapshots. If storage is unavailable the client requests the full list.
+
+Up to four recent conversation histories stay in tab memory. Reopening
+always requests live state and checks the history cursor before reuse.
+Reloading the page drops these histories.
+
 ## Activity
 
 The open session owns the live roster, approvals and queue. It starts

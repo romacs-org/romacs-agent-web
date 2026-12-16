@@ -65,7 +65,7 @@ export class Session {
     this.workers = reconcileWorkers(this.workers, row?.workers);
   }
 
-  async start(client, previous) {
+  async start(client, previous, recent) {
     const reply = await client.paged("agents/session.open", {id: this.id}, ["pending", "queue", "answering"]);
     this.cursor = reply.cursor;
     this.seq = reply.cursor.seq;
@@ -82,19 +82,47 @@ export class Session {
       if (this.notify(method, params) === "reset") return "reset";
     }
     this.changed("ready");
-    const history = await this.history(client, this.cursor.seq);
+    const history = await this.openHistory(client, recent);
     if (history.reset) return "reset";
     const prefix = mergeOpenedSession(previous, reply, history);
     this.historyUnsupported = prefix.historyUnsupported;
     this.prepend(prefix);
   }
 
-  async history(client, upto) {
-    return loadHistory(async params => {
+  // Only cache completed history reads. Live approvals, queue and worker
+  // state must always come from session.open.
+  async openHistory(client, recent) {
+    const {seq} = this.cursor;
+    const saved = recent?.get(this.id);
+    recent?.delete(this.id);
+    let history;
+    if (saved && compatible(saved.cursor, this.cursor) && saved.cursor.seq <= seq) {
+      const after = saved.cursor.seq;
+      if (after === seq) history = saved.history;
+      else if (seq - after <= 4000) {
+        const delta = await this.history(client, seq, after);
+        if (!delta.reset && !delta.unsupported && delta.complete) {
+          history = {...saved.history, units: [...saved.history.units, ...delta.units]};
+        }
+      }
+    }
+    history ??= await this.history(client, seq);
+    if (recent && history.complete && !history.reset && !history.unsupported && history.units.length <= 4000) {
+      recent.set(this.id, {cursor: this.cursor, history});
+      if (recent.size > 4) recent.delete(recent.keys().next().value);
+    }
+    return history;
+  }
+
+  async history(client, upto, after) {
+    let complete = false;
+    const result = await loadHistory(async params => {
       const reply = await client.paged("agents/session.history", params, "units");
       if (reply.cursor && !compatible(reply.cursor, this.cursor)) return {reset: true};
+      complete = reply.cursor?.seq === upto;
       return reply;
-    }, {id: this.id, upto, turns: 3});
+    }, after == null ? {id: this.id, upto, turns: 3} : {id: this.id, upto, after});
+    return {...result, complete};
   }
 
   async earlier(client) {
