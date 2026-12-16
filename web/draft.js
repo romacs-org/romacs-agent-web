@@ -1,10 +1,12 @@
 // A new session as t3code's draft thread: "What should we work on in
 // PROJECT?" over a composer whose chip chooses the model.  The first message
-// starts the session (agents/start).
+// starts the session (agents/start).  Its text and choice survive a refresh
+// (drafts.js) until the session starts.
 
 import {cached, save} from "./cache.js";
 import {fillProviders, fillModels, fillEfforts, linkPickers, modelLabel} from "./models.js";
 import {projectOf} from "./list.js";
+import {readDraft, writeDraft, clearDraft, readChoice, writeChoice} from "./drafts.js";
 
 const home = path => path.replace(/^\/home\/[^/]+/, "~");
 const nameOf = cwd => cwd.split("/").filter(Boolean).pop() || cwd;
@@ -33,7 +35,10 @@ export function makeDraft({client, isPinned, notice, started}) {
     projects = saved;
     if (document.body.dataset.view === "draft") displayProjects();
   });
-  let choice = {cwd: "", provider: "", model: "", effort: ""};
+  const field = (from, key) => typeof from?.[key] === "string" ? from[key] : "";
+  const choiceOf = from => ({cwd: field(from, "cwd"), provider: field(from, "provider"), model: field(from, "model"), effort: field(from, "effort")});
+  let choice = choiceOf(readChoice());
+  const choose = next => { choice = choiceOf(next); writeChoice(choice); };
   const pinned = project => isPinned("project", projectOf(project));
 
   function drawProject() {
@@ -82,7 +87,7 @@ export function makeDraft({client, isPinned, notice, started}) {
       item.type = "button";
       item.classList.toggle("chosen", project.cwd === choice.cwd);
       item.append(el("span", "project-name", nameOf(project.cwd)), el("span", "project-path", home(project.cwd)));
-      item.onclick = () => { choice.cwd = project.cwd; $("projects").hidden = true; drawProject(); $("draft-message").focus(); };
+      item.onclick = () => { choose({...choice, cwd: project.cwd}); $("projects").hidden = true; drawProject(); $("draft-message").focus(); };
       return item;
     }));
     if (!found.length) $("project-list").replaceChildren(el("p", "sheet-note", "No matching projects."));
@@ -104,14 +109,14 @@ export function makeDraft({client, isPinned, notice, started}) {
 
   function takeModel(event) {
     event.preventDefault();
-    choice = {...choice, provider: $("draft-provider").value, model: $("draft-model-id").value, effort: $("draft-effort").value};
+    choose({...choice, provider: $("draft-provider").value, model: $("draft-model-id").value, effort: $("draft-effort").value});
     $("draft-models").hidden = true;
     drawModel();
   }
 
   async function start(event) {
     event.preventDefault();
-    const prompt = $("draft-message").value.trim();
+    const text = $("draft-message").value, prompt = text.trim();
     if (sending || !choice.cwd || !prompt) return;
     sending = true;
     $("draft-send").disabled = true;
@@ -119,7 +124,8 @@ export function makeDraft({client, isPinned, notice, started}) {
       const params = {cwd: choice.cwd, prompt};
       for (const key of ["provider", "model", "effort"]) if (choice[key]) params[key] = choice[key];
       const result = await client.command("agents/start", params);
-      $("draft-message").value = "";
+      clearDraft(null, text);
+      if ($("draft-message").value === text) $("draft-message").value = "";
       if (result.id) started(result.id);
     } catch (err) {
       notice(`Not started: ${err.message}`);
@@ -136,7 +142,7 @@ export function makeDraft({client, isPinned, notice, started}) {
   $("draft-models-form").onsubmit = takeModel;
   $("draft-models-cancel").onclick = () => { $("draft-models").hidden = true; };
   $("draft-composer").onsubmit = start;
-  $("draft-message").oninput = drawSend;
+  $("draft-message").oninput = () => { writeDraft(null, $("draft-message").value); drawSend(); };
   $("draft-message").onkeydown = event => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) start(event);
   };
@@ -146,7 +152,8 @@ export function makeDraft({client, isPinned, notice, started}) {
 
   // Show the draft; FROM ({cwd, provider, model, effort}) seeds its choices.
   return function show(from) {
-    if (from) choice = {cwd: from.cwd || "", provider: from.provider || "", model: from.model || "", effort: from.effort || ""};
+    if (from) choose(from);
+    $("draft-message").value = readDraft(null);
     displayProjects();
     drawModel();
     loadProjects();
