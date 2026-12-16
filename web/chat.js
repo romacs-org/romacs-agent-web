@@ -1,3 +1,4 @@
+import {copyButton} from "./clipboard.js";
 // The chat: draws a session's events as the Romacs agent chat buffer does
 // (romacs-agent-log.el, `romacs-agent-log-draw`).  History and live events
 // go through the same `draw`, in seq order.
@@ -151,6 +152,7 @@ export class Chat {
     const {paths, text} = extractPromptImages(event);
     const entry = el("div", `entry prompt${event.steer ? " steer" : ""}`);
     const head = el("div", "prompt-line");
+    if (event.text) head.append(copyButton("prompt", () => event.text));
     head.append(el("span", "mark", event.steer ? G.steer : G.prompt));
     if (text) head.append(el("span", "words", text));
     else if (paths.length) head.append(el("span", "words dim", `${paths.length} image${paths.length > 1 ? "s" : ""}`));
@@ -235,7 +237,9 @@ export class Chat {
         if (!event.parent) this.round.push(entry);
       }
       this.put(entry, event);
-      this.stream = {key, kind, entry, text: ""};
+      const stream = {key, kind, entry, text: ""};
+      if (kind === "text") entry.append(copyButton("reply", () => stream.text));
+      this.stream = stream;
     }
     this.stream.text += event.text;
     this.flushSoon(this.stream);
@@ -361,7 +365,7 @@ export class Chat {
     entry.append(el("div", "head", `${G.plan} Plan`));
     const body = el("div", "body markdown");
     body.append(renderMarkdown(event.text || ""));
-    entry.append(body);
+    entry.append(body, copyButton("plan", () => event.text || ""));
     this.put(entry, event);
   }
 
@@ -399,7 +403,12 @@ function toggleDetails(entry, call) {
   const open = entry.querySelector(":scope > .details");
   if (open) { open.remove(); return; }
   const details = el("div", "details");
-  if (call.input != null) details.append(el("div", "label", "input"), el("pre", null, json(call.input)));
-  if (call.output != null && call.output !== "") details.append(el("div", "label", "output"), el("pre", null, json(call.output)));
+  for (const key of ["input", "output"]) {
+    if (call[key] == null || call[key] === "") continue;
+    const label = el("div", "label", key);
+    const pre = el("pre", null, json(call[key]));
+    label.append(copyButton("tool " + key, () => pre.textContent));
+    details.append(label, pre);
+  }
   entry.insertBefore(details, entry.querySelector(":scope > .under"));
 }

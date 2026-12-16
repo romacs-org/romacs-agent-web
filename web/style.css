@@ -285,6 +285,7 @@ body:not([data-view="thread"]) #thread, body:not([data-view="draft"]) #draft { d
   color: var(--muted-foreground);
 }
 .attach-btn:hover, .attach-btn:focus-visible { background: var(--accent-strong); color: var(--foreground); }
+.attach-btn + .paste { margin-left: 0; }
 .composer-left .chip { margin-left: 0; }
 
 /* Full-size image lightbox */
@@ -564,3 +565,13 @@ button.worker:hover { background: var(--accent-strong); }
 .worker.workflow .slot { animation: none; color: var(--idle); }
 .worker.workflow .name { max-width: 46%; }
 @media (prefers-reduced-motion: reduce) { .worker .slot { animation: none !important; } }
+
+.copy { width: 2.25rem; height: 2.25rem; }
+.copy svg { width: 0.9375rem; height: 0.9375rem; }
+.prompt-line .copy { float: right; margin: -0.375rem -0.375rem 0 0.375rem; }
+.prompt-line { display: flow-root; }
+.entry > .copy { margin-left: -0.625rem; }
+.code-block { margin: 0.5rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.code-header, .details .label { display: flex; align-items: center; justify-content: space-between; }
+.code-header { padding: 0 0.25rem 0 0.75rem; color: var(--muted-foreground); font: 0.75rem var(--font-mono); border-bottom: 1px solid var(--border); user-select: none; }
+.markdown .code-block pre { margin: 0; border: 0; }

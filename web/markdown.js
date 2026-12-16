@@ -1,3 +1,4 @@
+import {copyButton} from "./clipboard.js";
 // Streaming-safe Markdown renderer returning plain semantic DOM nodes.
 
 const MAX_BLOCK_DEPTH = 32;
@@ -140,7 +141,11 @@ function parseBlocks(lines, parent, depth) {
       if (i < lines.length) i++;
       const pre = el("pre");
       pre.appendChild(el("code", fence.lang ? `lang-${fence.lang}` : "", codeLines.join("\n")));
-      parent.appendChild(pre);
+      const block = el("div", "code-block");
+      const header = el("div", "code-header", fence.lang || "Code");
+      header.append(copyButton("code", () => pre.textContent));
+      block.append(header, pre);
+      parent.appendChild(block);
       continue;
     }
 

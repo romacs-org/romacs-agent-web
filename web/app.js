@@ -1,3 +1,5 @@
+import {notice} from "./notice.js";
+import {pasteText} from "./clipboard.js";
 // The phone client: the session list and one followed session, mirrored from
 // the Romacs agents service (doc/agent-protocol.org) as its own client model
 // (romacs-agent-client.el) mirrors it.
@@ -726,11 +728,17 @@ function draft(from) {
 }
 
 /* Small things */
-let noticeTimer = 0;
-function notice(text) {
-  $("notice").textContent = text;
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => { $("notice").textContent = ""; }, 6000);
+for (const button of document.querySelectorAll(".paste")) {
+  const field = button.form.querySelector("textarea");
+  button.onclick = async () => {
+    const session = open, view = document.body.dataset.view;
+    button.disabled = true;
+    try {
+      await pasteText(field, () => open === session && document.body.dataset.view === view, notice);
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 
 const scroller = $("scroller");
