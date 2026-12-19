@@ -67,20 +67,13 @@ export function mediaCard(url, kind, caption, {inline = false} = {}) {
   const card = el(inline ? "span" : "figure", `${inline ? "md-media " : ""}attach-card media-card media-${kind}`);
   const player = document.createElement(kind === "video" ? "video" : "audio");
   player.controls = true;
-  player.preload = "metadata";
+  player.preload = "none";
   if (kind === "video") player.playsInline = true;
   player.src = url;
   if (caption) player.setAttribute("aria-label", caption);
   card.append(player);
   if (caption) card.append(el(inline ? "span" : "figcaption", inline ? "media-caption" : null, caption));
   return card;
-}
-
-function revokeBlob(item) {
-  if (item && item.blob && item.url) {
-    URL.revokeObjectURL(item.url);
-    item.blob = false;
-  }
 }
 
 function clipboardFiles(data) {
@@ -110,7 +103,7 @@ export function makeTray({container, input, trigger, textarea, onChange, notice,
   function discard(item) {
     items.delete(item);
     item.abort?.abort();
-    revokeBlob(item);
+    URL.revokeObjectURL(item.url);
     container.removeChild(item.chip);
   }
 
@@ -120,9 +113,7 @@ export function makeTray({container, input, trigger, textarea, onChange, notice,
       const preview = document.createElement("img");
       preview.src = item.url;
       preview.alt = item.name;
-      if (!item.uploading && item.path) {
-        preview.onclick = () => openLightbox(item.url, item.name);
-      }
+      preview.onclick = () => { if (item.path) openLightbox(item.url, item.name); };
       chip.append(preview);
     } else if (item.kind === "audio") {
       const name = el("span", "attach-name", item.name);
@@ -175,7 +166,6 @@ export function makeTray({container, input, trigger, textarea, onChange, notice,
       const entry = {
         kind,
         url: previewUrl,
-        blob: true,
         path: null,
         name: file.name || kind,
         uploading: true,
@@ -193,15 +183,18 @@ export function makeTray({container, input, trigger, textarea, onChange, notice,
       try {
         const uploaded = await upload(file, {signal: entry.abort.signal});
         if (!items.has(entry)) continue;
-        revokeBlob(entry);
-        entry.url = uploaded.url || assetUrl(uploaded.path, mediaKind(uploaded.path) || entry.kind);
+        // Keep playing the local file until removal, without fetching a second copy.
         entry.path = uploaded.path;
-        entry.kind = mediaKind(uploaded.path) || entry.kind;
         entry.uploading = false;
         entry.abort = null;
-        const chip = makeChip(entry);
-        container.replaceChild(chip, entry.chip);
-        entry.chip = chip;
+        const kind = mediaKind(uploaded.path) || entry.kind;
+        if (kind === entry.kind) entry.chip.classList.remove("uploading");
+        else {
+          entry.kind = kind;
+          const chip = makeChip(entry);
+          container.replaceChild(chip, entry.chip);
+          entry.chip = chip;
+        }
       } catch (err) {
         if (!items.has(entry)) continue;
         discard(entry);

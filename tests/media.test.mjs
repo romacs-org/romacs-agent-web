@@ -4,32 +4,29 @@ import {
   assetUrl,
   contentTypeForFile,
   extractPromptMedia,
-  imageUrl,
   localAbsPath,
   localMediaFromUrl,
   mediaKind,
   mediaKindForFile,
-  mediaUrl,
   normalizeAttachments,
   promptMediaSummary,
   uploadSizeError,
 } from "../web/media.js";
 
-test("imageUrl encodes absolute paths and rejects relative ones", () => {
-  assert.equal(imageUrl("/tmp/a b.png"), "/image?path=%2Ftmp%2Fa%20b.png");
-  assert.equal(imageUrl("relative.png"), null);
-  assert.equal(imageUrl("//evil.example/a.png"), null);
-  assert.equal(imageUrl(null), null);
+test("assetUrl encodes absolute paths and rejects relative ones", () => {
+  assert.equal(assetUrl("/tmp/a b.png"), "/image?path=%2Ftmp%2Fa%20b.png");
+  assert.equal(assetUrl("relative.png"), null);
+  assert.equal(assetUrl("//evil.example/a.png"), null);
+  assert.equal(assetUrl(null), null);
 });
 
-test("mediaKind, mediaUrl, assetUrl, and localMediaFromUrl handle supported audio/video/image formats", () => {
+test("mediaKind, assetUrl, and localMediaFromUrl handle supported audio/video/image formats", () => {
   for (const ext of ["png", "jpg", "jpeg", "webp", "gif"]) {
     assert.equal(mediaKind(`/tmp/f.${ext}`), "image");
     assert.equal(assetUrl(`/tmp/f.${ext}`), `/image?path=%2Ftmp%2Ff.${ext}`);
   }
   for (const ext of ["wav", "mp3", "ogg", "m4a", "WAV", "M4A"]) {
     assert.equal(mediaKind(`/tmp/a.${ext}`), "audio");
-    assert.equal(mediaUrl(`/tmp/a.${ext}`), `/media?path=%2Ftmp%2Fa.${ext}`);
     assert.equal(assetUrl(`/tmp/a.${ext}`), `/media?path=%2Ftmp%2Fa.${ext}`);
   }
   for (const ext of ["mp4", "webm", "MP4", "WebM"]) {

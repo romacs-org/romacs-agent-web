@@ -139,16 +139,6 @@ export function uploadSizeError(file) {
   return null;
 }
 
-export function imageUrl(path) {
-  const abs = localAbsPath(path);
-  return abs ? `/image?path=${encodeURIComponent(abs)}` : null;
-}
-
-export function mediaUrl(path) {
-  const abs = localAbsPath(path);
-  return abs ? `/media?path=${encodeURIComponent(abs)}` : null;
-}
-
 export function assetUrl(path, kind = mediaKind(path)) {
   const abs = localAbsPath(path);
   return abs ? encodedAssetUrl(abs, kind) : null;

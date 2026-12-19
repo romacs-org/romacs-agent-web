@@ -526,6 +526,7 @@ describe("romacs-agent-web browser smoke tests", () => {
     await page.click("#draft-send");
     const audio = page.locator("#events .prompt audio");
     await audio.waitFor();
+    assert.equal(await audio.getAttribute("preload"), "none");
     assert.ok(await audio.evaluate(player => {
       const band = player.closest(".entry.prompt");
       return band.scrollHeight <= band.clientHeight;
@@ -546,10 +547,12 @@ describe("romacs-agent-web browser smoke tests", () => {
     await page.setInputFiles("#attach-file", file);
     await page.waitForSelector("#attachments .attach-chip:nth-child(7):not(.uploading)");
     assert.ok(await page.isDisabled("#send"));
+    const newest = await page.locator("#attachments audio").last().getAttribute("src");
+    assert.match(newest, /^blob:/);
     acknowledge();
     await page.waitForSelector("#attachments .attach-chip:only-child");
     assert.match(relay.calls("agents/send")[0].params.text, /\/qa\/7.wav/);
-    assert.match(await page.locator("#attachments audio").getAttribute("src"), /8.wav$/);
+    assert.equal(await page.locator("#attachments audio").getAttribute("src"), newest);
     app.assertNoErrors();
   });
 
