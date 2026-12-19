@@ -440,6 +440,37 @@ describe("romacs-agent-web browser smoke tests", () => {
     app.assertNoErrors();
   });
 
+  it("preserves answers during unrelated approvals and resets a reissued handle", async t => {
+    const app = await harness.openApp();
+    t.after(app.close);
+    const {page, relay} = app;
+    const id = "sess-claude";
+    await page.click('[data-id="sess-claude"] .row-body');
+    await page.waitForSelector(".worker.workflow");
+    const question = {
+      handle: {id: "q", token: "first"}, kind: "question",
+      questions: [{id: "reason", text: "Why?", free_text: true}],
+    };
+    relay.pushPending(id, question);
+    const input = page.locator("#pending .q-free");
+    await input.fill("Keep me");
+    relay.pushPending(id, {handle: {id: "approval"}, kind: "approval"});
+    await page.locator("#pending .ask").nth(1).waitFor();
+    assert.ok(await input.evaluate(node => node === document.activeElement));
+    await page.locator("#pending .allow").nth(1).click();
+    await page.locator("#pending .ask").nth(1).waitFor({state: "detached"});
+    assert.equal(await input.inputValue(), "Keep me");
+    relay.pushPending(id, {...question, handle: {id: "q", token: "second"}});
+    await page.waitForFunction(() => document.querySelector(".q-free")?.value === "");
+    await input.fill("New answer");
+    await page.click("#pending .allow");
+    await input.waitFor({state: "detached"});
+    const {params} = relay.calls("agents/answer").at(-1);
+    assert.equal(params.handle.token, "second");
+    assert.equal(params.answers.reason.text, "New answer");
+    app.assertNoErrors();
+  });
+
   it("opens a delegated thread above a tall pending question", async t => {
     const app = await harness.openApp({viewport: {width: 320, height: 568}});
     t.after(app.close);

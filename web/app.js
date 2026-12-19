@@ -431,7 +431,7 @@ function sessionChanged(change, events) {
 const renderPending = pendingView($("pending"), answer);
 
 function drawPending() {
-  renderPending(open, open ? open.pending.values() : []);
+  renderPending(open);
 }
 
 async function answer(sessionId, request, choice, answers) {
@@ -564,6 +564,7 @@ function leaveSession() {
     client.request("agents/session.close", {id: open.id}).catch(() => {});
   }
   open = null;
+  drawPending();
   renderActivity(null, rows);
   if (tray) tray.clear();
   chat.reset();

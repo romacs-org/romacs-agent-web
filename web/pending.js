@@ -1,3 +1,4 @@
+import {el} from "./dom.js";
 import {toolRow} from "./rows.js";
 
 const DEFAULT_CHOICES = [{decision: "allow"}, {decision: "deny"}];
@@ -10,16 +11,6 @@ const CHOICE_WORDS = {
   "deny turn": "Deny",
   "deny session": "Deny for session",
 };
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (tag === "button") node.type = "button";
-  if (text != null) node.textContent = text;
-  return node;
-}
-
-export const requestId = request => request.handle.id;
 
 export const requestChoices = request => request.choices || DEFAULT_CHOICES;
 
@@ -41,9 +32,7 @@ export function choiceLabel(request, choice) {
 
 export function createAnswers(questions) {
   if (!questions) return null;
-  const answers = {};
-  for (const question of questions) answers[question.id] = {options: [], text: null};
-  return answers;
+  return Object.fromEntries(questions.map(q => [q.id, {options: [], text: null}]));
 }
 
 export function toggleAnswerOption(answers, question, optionId) {
@@ -72,7 +61,7 @@ export function buildAnswerPayload(sessionId, request, choice, answers) {
 }
 
 function setDisabled(node, disabled) {
-  for (const button of node.querySelectorAll("button")) button.disabled = disabled;
+  for (const button of node.querySelectorAll("button, input")) button.disabled = disabled;
 }
 
 function questionNode(question, entry) {
@@ -126,11 +115,10 @@ function mountEntry(request, submit) {
   if (request.plan) node.append(el("pre", "ask-plan", formatPlan(request.plan)));
   const actionsNode = el("div", "choices");
   const entry = {
-    id: requestId(request),
+    id: request.handle.id,
     request,
     answers: createAnswers(request.questions),
     busy: false,
-    answering: Boolean(request.answering),
     node,
     actionsNode,
   };
@@ -140,71 +128,45 @@ function mountEntry(request, submit) {
   return entry;
 }
 
-function syncEntry(entry, request, submit) {
-  entry.request = request;
-  const answering = Boolean(request.answering);
-  if (entry.answering !== answering) {
-    entry.answering = answering;
-    renderActions(entry, submit);
-  }
-}
-
-function reconcile(root, entries, requests, submit) {
-  const order = [];
-  const active = new Map();
-  for (const request of requests || []) {
-    const id = requestId(request);
-    if (!active.has(id)) order.push(id);
-    active.set(id, request);
-  }
-  for (const [id, entry] of entries) {
-    if (!active.has(id)) {
-      entry.node.remove();
-      entries.delete(id);
-    }
-  }
-  let cursor = root.firstChild;
-  for (const id of order) {
-    const request = active.get(id);
-    let entry = entries.get(id);
-    if (entry) syncEntry(entry, request, submit);
-    else {
-      entry = mountEntry(request, submit);
-      entries.set(id, entry);
-    }
-    if (entry.node === cursor) cursor = cursor.nextSibling;
-    else root.insertBefore(entry.node, cursor);
-  }
-}
-
+// Session owns insertion order. An answering notification keeps the original
+// handle object, whereas a newly issued request must start with empty answers.
 export function pendingView(root, onAnswer) {
-  let currentSession = null;
   const entries = new Map();
 
   async function submit(entry, choice) {
-    const session = currentSession;
-    const sessionId = typeof session === "string" ? session : session?.id;
-    if (entry.busy || !sessionId) return;
+    if (entry.busy || entry.request.answering) return;
     entry.busy = true;
     setDisabled(entry.node, true);
-    let ok = false;
-    try {
-      ok = (await onAnswer(sessionId, entry.request, choice, entry.answers)) !== false;
-    } catch {
-      ok = false;
-    }
-    if (!ok && currentSession === session && entries.get(entry.id) === entry) {
+    const ok = await onAnswer(entry.sessionId, entry.request, choice, entry.answers);
+    if (!ok && entries.get(entry.id) === entry && !entry.request.answering) {
       entry.busy = false;
       setDisabled(entry.node, false);
     }
   }
 
-  return function render(session, requests) {
-    if (session !== currentSession) {
-      currentSession = session;
-      entries.clear();
-      root.replaceChildren();
+  return function render(session) {
+    for (const [id, entry] of entries) {
+      if (session?.pending.get(id)?.handle !== entry.request.handle) {
+        entry.node.remove();
+        entries.delete(id);
+      }
     }
-    reconcile(root, entries, requests, submit);
+    if (!session) return;
+    let cursor = root.firstChild;
+    for (const [id, request] of session.pending) {
+      let entry = entries.get(id);
+      if (!entry) {
+        entry = mountEntry(request, submit);
+        entry.sessionId = session.id;
+        entries.set(id, entry);
+        root.insertBefore(entry.node, cursor);
+      } else {
+        cursor = entry.node.nextSibling;
+        if (entry.request === request) continue;
+        entry.request = request;
+        renderActions(entry, submit);
+        setDisabled(entry.node, request.answering || entry.busy);
+      }
+    }
   };
 }
