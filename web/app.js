@@ -14,7 +14,7 @@ import {cached, save} from "./cache.js";
 import {connect, uuid} from "./protocol.js";
 import {stateOf, kindOf, isSettled} from "./list.js";
 import {Chat} from "./chat.js";
-import {toolRow} from "./rows.js";
+import {buildAnswerPayload, pendingView} from "./pending.js";
 import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from "./models.js";
 import {whenStill} from "./swipe.js";
 import {pinned as isPinned, togglePin} from "./pins.js";
@@ -428,75 +428,19 @@ function sessionChanged(change, events) {
 }
 
 /* Pending requests: what the session waits on, with its choices. */
+const renderPending = pendingView($("pending"), answer);
+
 function drawPending() {
-  const blocks = [];
-  for (const request of open ? open.pending.values() : []) blocks.push(pendingBlock(request));
-  $("pending").replaceChildren(...blocks);
+  renderPending(open, open ? open.pending.values() : []);
 }
 
-const CHOICE_WORDS = {
-  "allow once": "Allow", "allow turn": "Allow for this turn", "allow session": "Allow for session",
-  "deny once": "Deny", "deny turn": "Deny", "deny session": "Deny for session",
-};
-
-function pendingBlock(request) {
-  const block = el("div", "ask");
-  const what = request.kind === "plan" ? "📋 Proceed with this plan?"
-    : request.kind === "question" ? "⚠ Asks you"
-    : request.tool ? `⚠ ${toolRow(request.tool.name, request.tool.input)}` : `⚠ ${request.kind}`;
-  block.append(el("div", "ask-head", what));
-  if (request.tool && request.tool.reason) block.append(el("div", "ask-reason", request.tool.reason));
-  if (request.plan) block.append(el("pre", "ask-plan", typeof request.plan === "string" ? request.plan : JSON.stringify(request.plan, null, 2)));
-  const answers = {};
-  for (const question of request.questions || []) {
-    const box = el("div", "question");
-    box.append(el("div", "q-text", question.text));
-    const chosen = new Set();
-    answers[question.id] = {options: [], text: null};
-    const buttons = el("div", "choices");
-    for (const option of question.options || []) {
-      const button = el("button", "choice", option.label);
-      button.type = "button";
-      if (option.description) button.title = option.description;
-      button.onclick = () => {
-        if (question.select !== "many") { chosen.clear(); for (const b of buttons.children) b.classList.remove("on"); }
-        if (chosen.has(option.id)) { chosen.delete(option.id); button.classList.remove("on"); }
-        else { chosen.add(option.id); button.classList.add("on"); }
-        answers[question.id].options = [...chosen];
-      };
-      buttons.append(button);
-    }
-    box.append(buttons);
-    if (question.free_text) {
-      const input = el("input", "q-free");
-      input.placeholder = "Your answer";
-      input.oninput = () => { answers[question.id].text = input.value || null; };
-      box.append(input);
-    }
-    block.append(box);
-  }
-  const actions = el("div", "choices");
-  if (request.answering) actions.append(el("span", "ask-note", "Answering…"));
-  else for (const choice of request.choices || [{decision: "allow"}, {decision: "deny"}]) {
-    const key = `${choice.decision} ${choice.scope || "once"}`;
-    const button = el("button", `choice ${choice.decision}`, request.kind === "plan"
-      ? (choice.decision === "allow" ? "Proceed" : "Keep planning") : CHOICE_WORDS[key] || key);
-    button.type = "button";
-    button.onclick = () => answer(request, choice, request.questions ? answers : null, block);
-    actions.append(button);
-  }
-  block.append(actions);
-  return block;
-}
-
-async function answer(request, choice, answers, block) {
-  for (const button of block.querySelectorAll("button")) button.disabled = true;
+async function answer(sessionId, request, choice, answers) {
   try {
-    await client.command("agents/answer", {id: open.id, handle: request.handle, decision: choice.decision,
-      ...(choice.scope ? {scope: choice.scope} : {}), ...(answers ? {answers} : {})});
+    await client.command("agents/answer", buildAnswerPayload(sessionId, request, choice, answers));
+    return true;
   } catch (err) {
     notice(err.kind === "request-gone" ? "Already answered." : err.message);
-    for (const button of block.querySelectorAll("button")) button.disabled = false;
+    return false;
   }
 }
 
