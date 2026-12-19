@@ -1,6 +1,7 @@
 import {$, el} from "./dom.js";
 import {makeBoard, ago, dot} from "./board.js";
 import {initCommands} from "./commands.js";
+import {initCompletion} from "./completion.js";
 import {composerTray, messageParts} from "./attachments.js";
 import {readDraft, writeDraft, clearDraft} from "./drafts.js";
 import {initQuote} from "./quote.js";
@@ -39,15 +40,22 @@ const renderActivity = activityPanel($("activity"), {
   visit, ago, jump: id => chat.jump(id),
   onCount(count) { outstanding = count; drawMeta(); },
 });
+let canComplete = false;
 const client = connect({onWelcome: welcome, onNotify: notify, onState: connectionState});
 
 function connectionState(state, err) {
+  if (state === "closed" || state === "failed") {
+    canComplete = false;
+    invalidate();
+    newChat.invalidate();
+  }
   document.body.dataset.connection = state;
   const failed = err && err.message ? `Romacs refused the connection: ${err.message}` : "Romacs refused the connection";
   $("connection").textContent = {connecting: "Connecting to Romacs…", closed: "Reconnecting…", failed}[state] || "";
 }
 
 async function welcome(reply) {
+  canComplete = reply.capabilities?.includes("complete") ?? false;
   if (checkpoint) {
     const saved = await checkpoint;
     checkpoint = null;
@@ -271,6 +279,7 @@ addEventListener("popstate", event => {
 });
 
 async function follow(id, retry = true) {
+  invalidate();
   const previous = open?.id === id ? open : null;
   if (!previous) {
     leaveSession();
@@ -367,7 +376,13 @@ function drawMeta() {
   $("meta").replaceChildren(...meta);
 }
 
+let composerRow;
 function drawHeader() {
+  const row = open.row || rows.get(open.id);
+  if (["cwd", "harness", "provider", "model", "effort"].some(key => row?.[key] !== composerRow?.[key])) {
+    invalidate();
+  }
+  composerRow = row;
   drawMeta();
   drawComposer();
   renderActivity(open, rows);
@@ -452,15 +467,38 @@ function drawQueue() {
 
 /* The composer */
 const working = () => open && open.row && kindOf(open.row) === "working";
-let tray = null;
+function composerCompletion(prefix, tray, target, effort) {
+  const field = name => $(prefix + name);
+  return initCompletion({
+    input: field("message"), client, notice,
+    context() {
+      const session = canComplete && target();
+      if (!session) return null;
+      const pickers = field("model").hidden ? ["attach"] : ["model", "effort", "attach"];
+      const {images, text} = messageParts("", tray.paths(), session.id != null);
+      const uploading = tray.uploading();
+      return {...session, pickers, hasNativeImages: uploading || !!images, appendsText: uploading || !!text};
+    },
+    picker(name) {
+      if (name === "attach") field("attach").click();
+      if (name === "model" || name === "effort") {
+        field("model").click();
+        if (name === "effort") effort.focus();
+      }
+    },
+  });
+}
+
+const tray = composerTray("", () => { invalidate(); drawComposer(); }, notice);
+const invalidate = composerCompletion("", tray, () => open && {id: open.id}, $("switch-effort"));
 
 function hasDraftContent() {
-  return Boolean($("message").value.trim() || (tray && tray.paths().length));
+  return Boolean($("message").value.trim() || tray.paths().length);
 }
 
 function drawComposer() {
   drawModel();
-  const busy = Boolean(open?.draft?.sending || tray?.uploading());
+  const busy = Boolean(open?.draft?.sending || tray.uploading());
   const stop = working() && !hasDraftContent() && !busy;
   $("send").dataset.mode = stop ? "stop" : "send";
   $("send").disabled = busy;
@@ -475,6 +513,7 @@ async function submit(mode = "now") {
     if (working()) return interrupt();
     return;
   }
+  invalidate();
   const key = JSON.stringify([text, paths]);
   const draft = open.draft && open.draft.key === key ? open.draft : (open.draft = {key, id: uuid()});
   draft.sending = true;
@@ -552,7 +591,7 @@ async function switchModel(event) {
 }
 
 /* Starting a session: the draft view, a step of history like a session */
-const newChat = makeDraft({client, isPinned, notice, started: id => {
+const newChat = makeDraft({client, isPinned, notice, composerCompletion, started: id => {
   window.history.replaceState({id, depth: window.history.state.depth, settled: settledView}, "");
   follow(id);
 }});
@@ -566,7 +605,7 @@ function leaveSession() {
   open = null;
   drawPending();
   renderActivity(null, rows);
-  if (tray) tray.clear();
+  tray.clear();
   chat.reset();
 }
 
@@ -666,7 +705,7 @@ $("message").oninput = () => {
 };
 initQuote();
 $("message").onkeydown = event => {
-  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }
+  if (!event.defaultPrevented && !event.isComposing && event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }
 };
 $("new").onclick = () => newSession();
 $("settled").onclick = toggleSettled;
@@ -693,7 +732,6 @@ $("switch-new").onclick = () => {
 };
 
 initLightbox();
-tray = composerTray("", drawComposer, notice);
 
 drawList();
 initCommands({rows, visit, board: toBoard, latest: toEnd});

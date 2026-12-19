@@ -18,7 +18,7 @@ export function matchProjects(projects, query, isPinned = () => false) {
     .sort((a, b) => isPinned(b) - isPinned(a) || (b.last_time || 0) - (a.last_time || 0));
 }
 
-export function makeDraft({client, isPinned, notice, started}) {
+export function makeDraft({client, isPinned, notice, composerCompletion, started}) {
   let projects = [];
   let loading = false, sending = false;
   let revision = 0;
@@ -30,7 +30,7 @@ export function makeDraft({client, isPinned, notice, started}) {
   const field = (from, key) => typeof from?.[key] === "string" ? from[key] : "";
   const choiceOf = from => ({cwd: field(from, "cwd"), provider: field(from, "provider"), model: field(from, "model"), effort: field(from, "effort")});
   let choice = choiceOf(readChoice());
-  const choose = next => { choice = choiceOf(next); writeChoice(choice); };
+  const choose = next => { invalidate(); choice = choiceOf(next); writeChoice(choice); };
   const pinned = project => isPinned("project", projectOf(project));
 
   function drawProject() {
@@ -49,7 +49,12 @@ export function makeDraft({client, isPinned, notice, started}) {
     $("draft-model").replaceChildren(...parts);
   }
 
-  const tray = composerTray("draft-", drawSend, notice);
+  const tray = composerTray("draft-", () => { invalidate(); drawSend(); }, notice);
+  const invalidate = composerCompletion("draft-", tray, () => {
+    if (document.body.dataset.view !== "draft" || !choice.cwd) return null;
+    const {cwd, provider} = choice;
+    return provider ? {cwd, provider} : {cwd};
+  }, $("draft-effort"));
 
   function drawSend() {
     $("draft-send").disabled = sending || !choice.cwd || tray.uploading() ||
@@ -115,6 +120,7 @@ export function makeDraft({client, isPinned, notice, started}) {
     const text = $("draft-message").value, paths = tray.paths();
     const prompt = messageParts(text.trim(), paths, false).text;
     if (sending || !choice.cwd || tray.uploading() || !prompt) return;
+    invalidate();
     const origin = revision;
     sending = true;
     $("draft-send").disabled = true;
@@ -148,7 +154,7 @@ export function makeDraft({client, isPinned, notice, started}) {
   $("draft-composer").onsubmit = start;
   $("draft-message").oninput = () => { writeDraft(null, $("draft-message").value); drawSend(); };
   $("draft-message").onkeydown = event => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) start(event);
+    if (!event.defaultPrevented && !event.isComposing && event.key === "Enter" && (event.ctrlKey || event.metaKey)) start(event);
   };
   linkPickers({provider: $("draft-provider"), model: $("draft-model-id"), effort: $("draft-effort")});
 
@@ -162,5 +168,5 @@ export function makeDraft({client, isPinned, notice, started}) {
     loadProjects();
     $("draft-message").focus();
   };
-  return {show, drawModel, clearAttachments: tray.clear};
+  return {show, drawModel, invalidate, clearAttachments: tray.clear};
 }

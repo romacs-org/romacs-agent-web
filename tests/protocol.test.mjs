@@ -36,3 +36,39 @@ test("blocked site storage still allows startup and in-memory pins", async () =>
   togglePin("session", "abc");
   assert.ok(pinned("session", "abc"));
 });
+
+test("completion deadlines expire independently and release timers on reply and close", async t => {
+  let socket;
+  globalThis.location = {protocol: "https:", host: "localhost"};
+  globalThis.WebSocket = class {
+    static OPEN = 1;
+    constructor() { socket = this; this.readyState = 1; }
+    send(data) { this.last = JSON.parse(data); }
+    reply(id, result) { this.onmessage({data: JSON.stringify({id, result})}); }
+    close() { this.onclose(); }
+  };
+  const {connect} = await import("../web/protocol.js");
+  const client = connect({onState() {}, onWelcome() {}});
+  const hello = socket.onopen();
+  assert.ok(socket.last.params.capabilities.includes("complete"));
+  socket.reply(socket.last.id, {});
+  await hello;
+
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const clear = t.mock.method(globalThis, "clearTimeout");
+  const complete = () => client.request("agents/complete", {id: "s", trigger: "@", query: ""}, 100);
+  const expired = assert.rejects(complete(), {kind: "timeout"});
+  const late = socket.last.id;
+  t.mock.timers.tick(100);
+  await expired;
+  const next = complete();
+  socket.reply(late, "obsolete");
+  assert.equal(clear.mock.callCount(), 0);
+  socket.reply(socket.last.id, "current");
+  assert.equal(await next, "current");
+  assert.equal(clear.mock.callCount(), 1);
+  const disconnected = assert.rejects(complete(), {kind: "disconnected"});
+  client.close();
+  await disconnected;
+  assert.equal(clear.mock.callCount(), 2);
+});

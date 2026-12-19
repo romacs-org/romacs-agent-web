@@ -42,6 +42,16 @@ Tap **M-x** or press Alt+X or Ctrl/Cmd+K outside text fields. Type part of a com
 project or session title. Use arrows or Ctrl+N/P to choose, Enter to
 run, and Escape or Ctrl+G to cancel. Ctrl/Cmd+Enter sends a message.
 
+When the service advertises completion, type `@` for paths and live
+buffers, `$` for skills, or `#` for GitHub issues and pull requests.
+Choose `#fetch` or `#refresh` to contact GitHub. Start a line with `/`
+for commands and pickers. Before a session starts, only pickers are
+available under `/`.
+
+Tap a suggestion or use the arrow keys and Enter or Tab. Escape dismisses
+the list. Choosing a suggestion never sends the draft. Live references
+belong to the Romacs instance serving the connection.
+
 Use the attachment button, paste or drop files into either composer.
 Supported formats and per-file upload limits are
 

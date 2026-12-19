@@ -1,0 +1,34 @@
+.completion {
+  max-height: min(16rem, 26dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem;
+  background: var(--surface-float);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+  font-size: 0.875rem;
+  text-align: left;
+}
+#composer .completion {
+  position: absolute;
+  inset: auto var(--gutter) 100%;
+  z-index: 1;
+}
+.completion-row, .completion-status {
+  padding: 0.625rem;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.completion-status:empty { display: none; }
+.completion-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  cursor: pointer;
+  border-radius: var(--r-xs);
+}
+.completion-row span:first-child { color: var(--ink-strong); font-weight: 600; }
+.completion-row:hover { background: var(--surface-hover); }
+.completion-row[aria-selected=true] { background: var(--wash-strong); }
+.completion-row[aria-selected=true] span:first-child { color: var(--cobalt-soft); }

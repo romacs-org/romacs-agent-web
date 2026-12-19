@@ -147,6 +147,7 @@ export class FakeRelay {
     this.listRevision = data.listRevision ?? 1;
     this.autoReply = options.autoReply ?? true;
     this.onSend = options.onSend || null;
+    this.complete = options.complete;
     this.requests = [];
     this.sockets = new Set();
     this.openSessionId = null;
@@ -276,8 +277,13 @@ export class FakeRelay {
         return reply({
           protocol: "romacs-agents",
           version: [1, 1],
+          capabilities: this.complete && params.capabilities?.includes("complete") ? ["complete"] : [],
           server: {name: "fake-romacs", version: "1", generation: this.generation},
         });
+
+      case "agents/complete":
+        if (this.complete) return this.complete(params, reply);
+        return fail("Completion unavailable", "unknown-method", -32601);
 
       case "agents/providers.list":
         return reply({providers: clone(this.providers), more: null});

@@ -40,7 +40,7 @@ export function connect({onWelcome, onNotify, onState}) {
       try {
         const welcome = await request("agents/hello", {
           protocol: "romacs-agents", version: [1, 1],
-          client: {name: "romacs-web", version: "1", instance}, capabilities: [],
+          client: {name: "romacs-web", version: "1", instance}, capabilities: ["complete"],
         });
         delay = 500;
         onState("open");
@@ -54,7 +54,8 @@ export function connect({onWelcome, onNotify, onState}) {
     socket.onmessage = ({data}) => {
       const message = JSON.parse(data);
       if (message.id != null && waiting.has(message.id)) {
-        const {resolve, reject} = waiting.get(message.id);
+        const {resolve, reject, timer} = waiting.get(message.id);
+        clearTimeout(timer);
         waiting.delete(message.id);
         if (message.error) reject(new RpcError(message.error));
         else resolve(message.result);
@@ -63,7 +64,10 @@ export function connect({onWelcome, onNotify, onState}) {
       }
     };
     socket.onclose = () => {
-      for (const {reject} of waiting.values()) reject(new RpcError({message: "disconnected", data: {kind: "disconnected"}}));
+      for (const {reject, timer} of waiting.values()) {
+        clearTimeout(timer);
+        reject(new RpcError({message: "disconnected", data: {kind: "disconnected"}}));
+      }
       waiting.clear();
       if (closed) return;
       if (!failed) onState("closed");
@@ -72,13 +76,19 @@ export function connect({onWelcome, onNotify, onState}) {
     };
   }
 
-  function request(method, params) {
+  function request(method, params, timeoutMs) {
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(new RpcError({message: "not connected", data: {kind: "disconnected"}}));
     }
     const id = ++next;
     socket.send(JSON.stringify({jsonrpc: "2.0", id, method, params}));
-    return new Promise((resolve, reject) => waiting.set(id, {resolve, reject}));
+    return new Promise((resolve, reject) => {
+      const timer = timeoutMs == null ? undefined : setTimeout(() => {
+        waiting.delete(id);
+        reject(new RpcError({message: "request timed out", data: {kind: "timeout"}}));
+      }, timeoutMs);
+      waiting.set(id, {resolve, reject, timer});
+    });
   }
 
   // Commands carry a client id, so a repeat gets the first outcome.
