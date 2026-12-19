@@ -1,6 +1,7 @@
 import {el} from "./dom.js";
 import {copyButton} from "./clipboard.js";
-import {localMediaFromUrl, mediaCard} from "./images.js";
+import {mediaCard} from "./images.js";
+import {localMediaFromUrl} from "./media.js";
 // Streaming-safe Markdown renderer returning plain semantic DOM nodes.
 
 const MAX_BLOCK_DEPTH = 32;

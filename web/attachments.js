@@ -1,4 +1,5 @@
-import {makeTray, mediaKind} from "./images.js";
+import {makeTray} from "./images.js";
+import {mediaKind} from "./media.js";
 
 export function composerTray(prefix, onChange, notice) {
   const field = name => document.getElementById(prefix + name);

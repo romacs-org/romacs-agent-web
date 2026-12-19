@@ -1,19 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  assetUrl,
-  extractPromptImages,
-  extractPromptMedia,
-  imageUrl,
-  localAbsPath,
-  localMediaFromUrl,
-  makeTray,
-  mediaKind,
-  mediaKindForFile,
-  mediaUrl,
-  normalizeAttachments,
-  promptMediaSummary,
-} from "../web/images.js";
+import {makeTray, uploadMedia} from "../web/images.js";
 import {renderMarkdown} from "../web/markdown.js";
 import {Chat} from "../web/chat.js";
 
@@ -113,117 +100,34 @@ function deferred() {
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
-test("imageUrl encodes absolute paths and rejects relative ones", () => {
-  assert.equal(imageUrl("/tmp/a b.png"), "/image?path=%2Ftmp%2Fa%20b.png");
-  assert.equal(imageUrl("relative.png"), null);
-  assert.equal(imageUrl("//evil.example/a.png"), null);
-  assert.equal(imageUrl(null), null);
-});
+test("uploadMedia enforces size limits and uploads with resolved Content-Type and asset URL", async () => {
+  const prevFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({url, init});
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({path: "/u/voice.m4a"}),
+    };
+  };
+  try {
+    await assert.rejects(
+      () => uploadMedia({name: "huge.png", type: "image/png", size: 21 * 1024 * 1024}),
+      /exceeds the 20 MiB limit/,
+    );
+    assert.equal(calls.length, 0);
 
-test("mediaKind, mediaUrl, assetUrl, and localMediaFromUrl handle supported audio/video/image formats", () => {
-  for (const ext of ["png", "jpg", "jpeg", "webp", "gif"]) {
-    assert.equal(mediaKind(`/tmp/f.${ext}`), "image");
-    assert.equal(assetUrl(`/tmp/f.${ext}`), `/image?path=%2Ftmp%2Ff.${ext}`);
+    const file = {name: "voice.m4a", type: "", size: 1024};
+    const result = await uploadMedia(file);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "/upload");
+    assert.equal(calls[0].init.method, "POST");
+    assert.equal(calls[0].init.headers["Content-Type"], "audio/mp4");
+    assert.deepEqual(result, {path: "/u/voice.m4a", url: "/media?path=%2Fu%2Fvoice.m4a"});
+  } finally {
+    globalThis.fetch = prevFetch;
   }
-  for (const ext of ["wav", "mp3", "ogg", "m4a", "WAV", "M4A"]) {
-    assert.equal(mediaKind(`/tmp/a.${ext}`), "audio");
-    assert.equal(mediaUrl(`/tmp/a.${ext}`), `/media?path=%2Ftmp%2Fa.${ext}`);
-    assert.equal(assetUrl(`/tmp/a.${ext}`), `/media?path=%2Ftmp%2Fa.${ext}`);
-  }
-  for (const ext of ["mp4", "webm", "MP4", "WebM"]) {
-    assert.equal(mediaKind(`/tmp/v.${ext}`), "video");
-    assert.equal(assetUrl(`/tmp/v.${ext}`), `/media?path=%2Ftmp%2Fv.${ext}`);
-  }
-  assert.equal(mediaKind("/tmp/doc.txt"), null);
-  assert.equal(mediaKind("/tmp/clip.avi"), null);
-  assert.equal(mediaKind("/tmp/clip.mp4:12"), null);
-  assert.equal(localAbsPath("file:///tmp/my%20clip.m4a"), "/tmp/my clip.m4a");
-  assert.equal(localAbsPath("https://example.com/a.mp3"), null);
-  assert.equal(localAbsPath("//host/a.mp3"), null);
-  assert.deepEqual(localMediaFromUrl("file:///tmp/my%20clip.ogg"), {
-    path: "/tmp/my clip.ogg",
-    kind: "audio",
-    url: "/media?path=%2Ftmp%2Fmy%20clip.ogg",
-    name: "my clip.ogg",
-  });
-});
-
-test("mediaKindForFile classifies by extension and MIME and rejects unsupported files", () => {
-  assert.equal(mediaKindForFile({name: "voice.m4a", type: ""}), "audio");
-  assert.equal(mediaKindForFile({name: "clip.wav", type: "audio/wav"}), "audio");
-  assert.equal(mediaKindForFile({name: "blob", type: "audio/mpeg"}), "audio");
-  assert.equal(mediaKindForFile({name: "blob", type: "audio/ogg; codecs=opus"}), "audio");
-  assert.equal(mediaKindForFile({name: "blob", type: "audio/x-m4a"}), "audio");
-  assert.equal(mediaKindForFile({name: "demo.webm", type: ""}), "video");
-  assert.equal(mediaKindForFile({name: "blob", type: "video/mp4"}), "video");
-  assert.equal(mediaKindForFile({name: "shot.webp", type: "image/webp"}), "image");
-  assert.equal(mediaKindForFile({name: "notes.txt", type: "text/plain"}), null);
-  assert.equal(mediaKindForFile({name: "movie.mkv", type: "video/x-matroska"}), null);
-});
-
-test("extractPromptImages collects event.images and markdown image links without duplicates", () => {
-  const result = extractPromptImages({
-    text: "Check this [image](/tmp/shot.png) and ![alt](</tmp/my photo.jpg>)",
-    images: ["/tmp/shot.png", "/tmp/extra.webp"],
-  });
-  assert.deepEqual(result.paths, ["/tmp/shot.png", "/tmp/extra.webp", "/tmp/my photo.jpg"]);
-  assert.equal(result.text, "Check this  and");
-});
-
-test("extractPromptImages leaves non-absolute links alone", () => {
-  const result = extractPromptImages({
-    text: "See [image](https://example.com/a.png) and [doc](/tmp/readme.md)",
-  });
-  assert.deepEqual(result.paths, []);
-  assert.equal(result.text, "See [image](https://example.com/a.png) and [doc](/tmp/readme.md)");
-});
-
-test("extractPromptMedia extracts local audio/video markdown links, standalone paths, and inline paths", () => {
-  const standalone = extractPromptMedia({
-    text: "Please transcribe\n/tmp/voice.m4a\n/tmp/demo.webm",
-  });
-  assert.equal(standalone.text, "Please transcribe");
-  assert.deepEqual(standalone.items.map(i => [i.path, i.kind, i.url]), [
-    ["/tmp/voice.m4a", "audio", "/media?path=%2Ftmp%2Fvoice.m4a"],
-    ["/tmp/demo.webm", "video", "/media?path=%2Ftmp%2Fdemo.webm"],
-  ]);
-
-  const inline = extractPromptMedia({
-    text: "Compare /tmp/a.wav and </tmp/my clip.mp3>, ignore https://example.com/b.mp4 and /tmp/a.mp4:10",
-  });
-  assert.equal(inline.text, "Compare /tmp/a.wav and </tmp/my clip.mp3>, ignore https://example.com/b.mp4 and /tmp/a.mp4:10");
-  assert.deepEqual(inline.items.map(i => [i.path, i.kind]), [
-    ["/tmp/my clip.mp3", "audio"],
-    ["/tmp/a.wav", "audio"],
-  ]);
-
-  const onlyMedia = extractPromptMedia({
-    text: "file:///tmp/take%201.ogg",
-  });
-  assert.equal(onlyMedia.text, "");
-  assert.equal(promptMediaSummary(onlyMedia.items), "1 audio");
-  assert.deepEqual(onlyMedia.paths, ["/tmp/take 1.ogg"]);
-});
-
-test("normalizeAttachments separates images, audio, video, files, and compare pairs", () => {
-  const result = normalizeAttachments({
-    attachments: [
-      {path: "/tmp/before.png", kind: "image", alt: "Before"},
-      {path: "/tmp/after.png", kind: "image", alt: "After"},
-      {path: "/tmp/log.txt", kind: "file", alt: "Build log"},
-      {path: "/tmp/voice.wav", kind: "audio", alt: "Voice"},
-      {path: "/tmp/demo.mp4", kind: "file", alt: "Demo clip"},
-    ],
-    compare: ["/tmp/before.png", "/tmp/after.png"],
-  });
-  assert.equal(result.items.length, 5);
-  assert.equal(result.items[0].url, "/image?path=%2Ftmp%2Fbefore.png");
-  assert.equal(result.items[2].url, null);
-  assert.equal(result.items[3].kind, "audio");
-  assert.equal(result.items[3].url, "/media?path=%2Ftmp%2Fvoice.wav");
-  assert.equal(result.items[4].kind, "video");
-  assert.equal(result.items[4].url, "/media?path=%2Ftmp%2Fdemo.mp4");
-  assert.deepEqual(result.compare, ["/tmp/before.png", "/tmp/after.png"]);
 });
 
 test("renderMarkdown renders local image/audio/video links and bare paths while keeping code and remote links safe", () => {

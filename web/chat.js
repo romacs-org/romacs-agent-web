@@ -7,7 +7,8 @@ import {copyButton} from "./clipboard.js";
 
 import {renderMarkdown} from "./markdown.js";
 import {toolRow, toolEnded} from "./rows.js";
-import {extractPromptMedia, imageThumb, mediaCard, normalizeAttachments, promptMediaSummary} from "./images.js";
+import {imageThumb, mediaCard} from "./images.js";
+import {extractPromptMedia, normalizeAttachments, promptMediaSummary} from "./media.js";
 const G = {
   prompt: "❯", steer: "↪", thinking: "💭", tool: "·", output: "⎿", running: "⋮",
   turnEnd: "✻", asks: "⚠", allowed: "✓", denied: "✗", plan: "📋", rolledBack: "↶",
