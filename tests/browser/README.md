@@ -9,7 +9,8 @@ npm install --prefix "$qa" playwright
 NODE_PATH="$qa/node_modules" CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/*.test.mjs
 ```
 
-Omit CHROMIUM_PATH to use Playwright's installed Chromium.
+Without system Chromium, run `"$qa/node_modules/.bin/playwright" install chromium`
+and omit `CHROMIUM_PATH` from the test command.
 Each page loads the checkout's web assets through Playwright routes,
 with synthetic sessions, workflows and events from fake-relay.mjs.
 No service or login is needed. The Python tests cover HTTP on Unix sockets.

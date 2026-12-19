@@ -41,26 +41,11 @@
   --coral: #ff6b72;
   --violet: #b794f6;
 
-  /* Alias tokens */
-  --background: var(--bg);
-  --card: var(--surface);
-  --glass: var(--surface-float);
-  --foreground: var(--ink);
-  --muted-foreground: var(--ink-muted);
-  --border: var(--line);
-  --input: var(--line-input);
-  --accent: var(--wash);
-  --accent-strong: var(--wash-strong);
-  --primary: var(--cobalt);
-  --info: var(--cobalt);
-
   /* Geometry */
   --r-xs: 0.375rem;
   --r-sm: 0.5rem;
   --r-md: 0.75rem;
   --r-lg: 1rem;
-  --radius: var(--r-md);
-  --radius-layer: var(--r-lg);
   --column: 46rem;
   --sidebar-w: 19.5rem;
   --gutter: 1rem;
@@ -121,7 +106,6 @@ button:disabled { opacity: 0.42; cursor: default; }
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 .btn:not(:disabled):hover { background: var(--surface-hover); border-color: var(--line-input); color: var(--ink-strong); }
-.btn.pill { border-radius: 999px; }
 .btn.primary { background: var(--cobalt); border-color: var(--cobalt); color: var(--cobalt-ink); font-weight: 650; }
 .btn.primary:not(:disabled):hover { background: var(--cobalt-soft); border-color: var(--cobalt-soft); color: var(--cobalt-ink); }
 

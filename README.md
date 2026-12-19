@@ -14,17 +14,27 @@ phone ──https──▶ tailscale serve ──▶ server.py ──/agents─�
                                         └── static files (web/)
 ```
 
-- `server.py`: serves `web/` and pipes `/agents` byte for byte to
-  `romacs-relay`.  It listens on `$XDG_RUNTIME_DIR/romacs-tailnet/http.sock`.
-- `romacs-relay`: checks the Tailscale login against
-  `~/.config/romacs/relay.json` (`{"allow": ["LOGIN"]}`), then bridges the
-  WebSocket to the agents service.
-- `web/`: the client.  `protocol.js` is the connection, `app.js` the
-  session list and navigation, `session.js` the subscription and history,
-  `activity.js` the worker panel, `draft.js` the new-session view
-  (t3code's draft thread), `chat.js` draws events as
-  `romacs-agent-log.el` does, `rows.js` is `romacs-agent-rows.el`'s tool
-  rows, and `markdown.js` renders assistant text.
+## How it fits together
+
+The server uses the Python standard library. The browser loads ES modules
+directly from `web/`. There is no build step.
+
+- `server.py` listens on `$XDG_RUNTIME_DIR/romacs-tailnet/http.sock`,
+  serves the client and pipes WebSocket traffic to `romacs-relay`.
+  `media.py` handles local files and byte ranges. `workflows.py` reads
+  workflow journals.
+- `app.js` connects navigation and user actions to the service.
+  `protocol.js` handles transport. `session.js` merges paged history,
+  live events and the worker roster for the open conversation.
+- `list.js` derives board order, labels and counts from session snapshots.
+  `board.js` updates the corresponding DOM rows. Replace changed row
+  objects instead of mutating them so the board can reuse unchanged rows.
+- `chat.js` renders the transcript. `rows.js` formats tool calls and
+  `output.js` tracks their live previews. `markdown.js` reuses completed
+  blocks during streaming and renders the whole reply on completion.
+- `pending.js` derives approval choices and answer payloads and keeps
+  input state per request. `media.js` classifies attachments and extracts
+  local references. `images.js` handles previews, uploads and playback.
 
 ## Commands and media
 
@@ -80,6 +90,7 @@ For a visible Claude chat the client reads `/workflows?id=SESSION_UUID`
 every five seconds. The owner-only endpoint resolves the current native
 session through the local Romacs manifest. It reads Claude's workflow
 journals and the last 32 KiB of each outstanding worker's transcript.
+The server caches summaries of unchanged files in memory.
 It returns counts, identifiers, labels, phases, last observed tools and
 update times. Tool arguments, output and prompts stay on the host.
 
@@ -90,8 +101,16 @@ Claude's journal format. It leaves the board and editor state alone.
 
 ## Checks
 
-Run `python3 -m unittest discover -s tests` and `node --test tests/*.test.mjs`
-with a current Node.js. See [browser tests](tests/browser/README.md) for Chromium checks.
+From the checkout, use Python 3.10+ and a recent Node.js (22.12+).
+
+```sh
+python3 -m unittest discover -s tests
+node --test tests/*.test.mjs
+```
+
+Test formatting, state transitions and protocol payloads with plain data.
+Use the [Chromium tests](tests/browser/README.md) for focus, gestures,
+playback and DOM updates. They use a simulated relay and need no login.
 
 ## Setup
 
