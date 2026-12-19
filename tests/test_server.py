@@ -1,4 +1,5 @@
 import json
+import os
 import socket
 import tempfile
 import threading
@@ -137,6 +138,16 @@ class ServerIntegrationTest(unittest.TestCase):
         self.assertEqual((group["total"], group["finished"]), (2, 1))
         worker, = group["workers"]
         self.assertEqual((worker["title"], worker["activity"]), ("check", "Read"))
+        # Repeated polls must observe a new file even with the same size and timestamp.
+        worker_file = run / "agent-a2.jsonl"
+        replacement = run / "replacement"
+        replacement.write_bytes(worker_file.read_bytes().replace(b"Read", b"Edit"))
+        stamp = worker_file.stat().st_mtime_ns
+        os.utime(replacement, ns=(stamp, stamp))
+        replacement.replace(worker_file)
+        self.assertEqual(json.loads(get()[2])[0]["workers"][0]["activity"], "Edit")
+        worker_file.unlink()
+        self.assertEqual(json.loads(get()[2])[0]["workers"][0]["activity"], "")
         with journal.open("a") as stream:
             stream.write('ult","agentId":"a2"}\n')
         self.assertEqual(json.loads(get()[2])[0]["workers"], [])

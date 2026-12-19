@@ -3,6 +3,7 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
+from stat import S_ISREG
 from uuid import UUID
 
 
@@ -34,8 +35,12 @@ def _fold(records):
     return len(started), [(key, *value) for key, value in started.items() if key not in ended]
 
 
-@lru_cache(maxsize=32)
-def _journal(path, inode, size, modified):
+def _version(stat):
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+@lru_cache(maxsize=256)
+def _journal(path, version):
     with path.open("rb") as stream:
         return _fold(_records(stream))
 
@@ -54,23 +59,41 @@ def _activity(lines):
     return ""
 
 
+@lru_cache(maxsize=256)
+def _worker_activity(path, version):
+    with path.open("rb") as stream:
+        size = stream.seek(0, 2)
+        stream.seek(max(0, size - 32768))
+        return _activity(reversed(stream.read(32768).splitlines()))
+
+
 def _worker(run, agent, title, phase):
     path = run / f"agent-{agent}.jsonl"
     activity, updated = "", None
-    if not path.is_symlink() and path.is_file():
-        stat = path.stat()
-        updated = stat.st_mtime
-        with path.open("rb") as stream:
-            stream.seek(max(0, stat.st_size - 32768))
-            activity = _activity(reversed(stream.read(32768).splitlines()))
+    try:
+        stat = path.lstat()
+        if S_ISREG(stat.st_mode):
+            activity = _worker_activity(path, _version(stat))
+            updated = stat.st_mtime
+    except FileNotFoundError:
+        pass  # The journal may precede the worker file.
     return dict(id=agent, title=title, phase=phase, activity=activity, updated=updated)
 
 
-def _snapshot(path):
-    stat = path.stat()
-    total, pending = _journal(path, stat.st_ino, stat.st_size, stat.st_mtime_ns)
-    return dict(id=path.parent.name, total=total, finished=total - len(pending),
-                workers=[_worker(path.parent, *item) for item in pending])
+def _runs(root):
+    for path in root.glob("wf_*/journal.jsonl"):
+        try:
+            if path.parent.is_symlink():
+                continue
+            stat = path.lstat()
+            if not S_ISREG(stat.st_mode):
+                continue
+            total, pending = _journal(path, _version(stat))
+        except FileNotFoundError:
+            continue  # A completed run can disappear between listing and opening.
+        workers = [_worker(path.parent, *item) for item in pending]
+        yield stat.st_mtime_ns, dict(id=path.parent.name, total=total,
+                                    finished=total - len(pending), workers=workers)
 
 
 def snapshot(sessions: Path, session: str) -> list[dict]:
@@ -91,6 +114,4 @@ def snapshot(sessions: Path, session: str) -> list[dict]:
     home = Path(info.get("configDir") or Path.home() / ".claude")
     project = re.sub("[^A-Za-z0-9]", "-", str(Path(info["cwd"])))
     root = home / "projects" / project / native / "subagents/workflows"
-    journals = [p for p in root.glob("wf_*/journal.jsonl")
-                if not p.parent.is_symlink() and not p.is_symlink() and p.is_file()]
-    return [_snapshot(path) for path in sorted(journals, key=lambda p: p.stat().st_mtime, reverse=True)]
+    return [run for _, run in sorted(_runs(root), key=lambda pair: pair[0], reverse=True)]
