@@ -5,7 +5,7 @@ import {copyButton} from "./clipboard.js";
 
 import {renderMarkdown} from "./markdown.js";
 import {toolRow, toolEnded} from "./rows.js";
-import {extractPromptImages, imageThumb, imageUrl, normalizeAttachments} from "./images.js";
+import {extractPromptMedia, imageThumb, mediaCard, normalizeAttachments, promptMediaSummary} from "./images.js";
 const G = {
   prompt: "❯", steer: "↪", thinking: "💭", tool: "·", output: "⎿", running: "⋮",
   turnEnd: "✻", asks: "⚠", allowed: "✓", denied: "✗", plan: "📋", rolledBack: "↶",
@@ -30,6 +30,8 @@ const json = value => typeof value === "string" ? value : JSON.stringify(value, 
 // came to, kept visible when the row is cut short.  `base` is the row as
 // it started; a finished row that extends it carries the outcome.
 function fillRow(node, text, base) {
+  node.type = "button";
+  if (!node.hasAttribute("aria-expanded")) node.setAttribute("aria-expanded", "false");
   const space = text.indexOf(" ");
   const glyph = space > 0 && space <= 2 ? text.slice(0, space) : "";
   const cut = base && text.length > base.length && text.startsWith(base) ? base.length : text.length;
@@ -45,7 +47,7 @@ function expandable(entry, full) {
   if (!full) return entry;
   entry.classList.add("expandable");
   entry.addEventListener("click", event => {
-    if (event.target.closest("a") || getSelection().toString()) return;
+    if (event.target.closest("a, audio, video, button, .media-card, .thumb-btn") || getSelection().toString()) return;
     const open = entry.querySelector(":scope > .full");
     if (open) { open.remove(); return; }
     const shown = typeof full === "string" ? el("pre", "full", full) : full();
@@ -149,20 +151,27 @@ export class Chat {
       return;
     }
     this.endRound();
-    const {paths, text} = extractPromptImages(event);
+    const {items, text} = extractPromptMedia(event);
     const entry = el("div", `entry prompt${event.steer ? " steer" : ""}`);
     const head = el("div", "prompt-line");
     if (event.text) head.append(copyButton("prompt", () => event.text));
     head.append(el("span", "mark", event.steer ? G.steer : G.prompt));
     if (text) head.append(el("span", "words", text));
-    else if (paths.length) head.append(el("span", "words dim", `${paths.length} image${paths.length > 1 ? "s" : ""}`));
+    else if (items.length) head.append(el("span", "words dim", promptMediaSummary(items)));
     entry.append(head);
-    const urls = paths.map(path => ({path, url: imageUrl(path)})).filter(item => item.url);
-    if (urls.length) {
+    const images = items.filter(item => item.kind === "image" && item.url);
+    const media = items.filter(item => (item.kind === "audio" || item.kind === "video") && item.url);
+    if (images.length) {
       const thumbs = el("div", "thumbs");
-      for (const {path, url} of urls) thumbs.append(imageThumb(url, path.split("/").pop()));
+      for (const item of images) thumbs.append(imageThumb(item.url, item.name));
       entry.append(thumbs);
-    } else if (event.images && event.images.length) {
+    }
+    if (media.length) {
+      const list = el("div", "media-list");
+      for (const item of media) list.append(mediaCard(item.url, item.kind, item.name));
+      entry.append(list);
+    }
+    if (!images.length && event.images && event.images.length) {
       head.append(el("span", "badge", `[${event.images.length} image${event.images.length > 1 ? "s" : ""}]`));
     }
     this.put(entry, event);
@@ -174,7 +183,7 @@ export class Chat {
     if (!items.length) return;
     const entry = el("div", "entry attachments");
     const byPath = new Map(items.map(item => [item.path, item]));
-    const compareItems = compare ? compare.map(path => byPath.get(path)).filter(item => item && item.url) : [];
+    const compareItems = compare ? compare.map(path => byPath.get(path)).filter(item => item && item.kind === "image" && item.url) : [];
     const shown = new Set();
     if (compareItems.length === 2) {
       const grid = el("div", "compare");
@@ -187,7 +196,7 @@ export class Chat {
       });
       entry.append(grid);
     }
-    const restImages = items.filter(item => item.url && !shown.has(item.path));
+    const restImages = items.filter(item => item.kind === "image" && item.url && !shown.has(item.path));
     if (restImages.length) {
       const thumbs = el("div", "thumbs");
       for (const item of restImages) {
@@ -197,6 +206,12 @@ export class Chat {
         thumbs.append(card);
       }
       entry.append(thumbs);
+    }
+    const mediaItems = items.filter(item => (item.kind === "audio" || item.kind === "video") && item.url && !shown.has(item.path));
+    if (mediaItems.length) {
+      const list = el("div", "media-list");
+      for (const item of mediaItems) list.append(mediaCard(item.url, item.kind, item.alt));
+      entry.append(list);
     }
     const files = items.filter(item => !item.url);
     if (files.length) {
@@ -228,10 +243,12 @@ export class Chat {
     const key = `${kind}|${event.message || ""}|${event.parent || ""}`;
     if (!this.stream || this.stream.key !== key) {
       this.closeStream();
-      const entry = el("div", `entry ${kind}`);
+      const entry = el(kind === "thinking" ? "button" : "div", `entry ${kind}`);
       if (kind === "thinking") {
         entry.append(el("span", "mark", G.thinking), el("span", "body"));
-        entry.addEventListener("click", () => entry.classList.toggle("open"));
+        entry.type = "button";
+        entry.setAttribute("aria-expanded", "false");
+        entry.onclick = () => entry.setAttribute("aria-expanded", String(entry.classList.toggle("open")));
       } else {
         entry.append(el("div", "body markdown"));
         if (!event.parent) this.round.push(entry);
@@ -250,15 +267,15 @@ export class Chat {
     this.dirty.add(stream);
     if (!this.frame) this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      for (const each of this.dirty) this.flushNow(each);
+      for (const each of this.dirty) this.flushNow(each, true);
     });
   }
 
-  flushNow(stream) {
+  flushNow(stream, streaming = false) {
     this.dirty.delete(stream);
     const body = stream.entry.querySelector(".body");
     if (stream.kind === "thinking") body.textContent = stream.text.trim();
-    else body.replaceChildren(renderMarkdown(stream.text));
+    else body.replaceChildren(renderMarkdown(stream.text, {streaming}));
   }
 
   tool(event) {
@@ -272,7 +289,7 @@ export class Chat {
     this.closeStream();
     const row = toolRow(event.name, event.input);
     const entry = el("div", "entry tool running");
-    const rowNode = fillRow(el("div", "call-row"), row);
+    const rowNode = fillRow(el("button", "call-row"), row);
     const under = el("div", "under");
     entry.append(rowNode, under);
     rowNode.addEventListener("click", () => toggleDetails(entry, call));
@@ -304,7 +321,7 @@ export class Chat {
     const failed = event.state === "failed";
     const entry = el("div", `entry tool${failed ? " failed" : ""}`);
     const row = toolRow(event.name, event.input);
-    const rowNode = fillRow(el("div", "call-row"), failed ? `${G.denied} ${event.name} failed`
+    const rowNode = fillRow(el("button", "call-row"), failed ? `${G.denied} ${event.name} failed`
       : toolEnded(event.name, event.input, row, event.output, event.state) || `${G.tool} ${event.name} ended`, row);
     entry.append(rowNode);
     const call = {name: event.name, input: event.input, output: event.output};
@@ -401,6 +418,7 @@ function label(selection) {
 
 function toggleDetails(entry, call) {
   const open = entry.querySelector(":scope > .details");
+  entry.querySelector(".call-row").setAttribute("aria-expanded", String(!open));
   if (open) { open.remove(); return; }
   const details = el("div", "details");
   for (const key of ["input", "output"]) {

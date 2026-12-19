@@ -16,5 +16,6 @@ export const pinned = (kind, id) => pins.has(key(kind, id));
 export function togglePin(kind, id) {
   const k = key(kind, id);
   if (pins.has(k)) pins.delete(k); else pins.add(k);
-  localStorage.setItem(KEY, JSON.stringify([...pins]));
+  try { localStorage.setItem(KEY, JSON.stringify([...pins])); }
+  catch { /* Pins remain in memory. */ }
 }

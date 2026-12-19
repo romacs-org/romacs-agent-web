@@ -1,0 +1,29 @@
+.mx {
+  min-height: 44px;
+  min-width: 44px;
+  font: bold 14px var(--font-mono);
+  color: var(--info);
+}
+.sidebar-head .mx { margin-left: auto; }
+#commands {
+  padding: 0;
+  margin: 10dvh auto auto;
+  width: min(94vw, 42rem);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-layer); background: var(--glass);
+  color: var(--foreground);
+  font: 14px/1.5 var(--font-mono);
+}
+#commands::backdrop { background: #0009; }
+#commands header { display: flex; align-items: center; padding-left: 12px; color: var(--info); }
+#commands input { flex: 1; min-width: 0; font-size: 16px; background: none; color: var(--foreground); padding: 10px; outline: none; border: 0; }
+#commands button { width: 44px; height: 44px; font-size: 20px; }
+#commands ul { margin: 0; padding: 0; list-style: none; overflow: auto; max-height: 48dvh; border-top: 1px solid var(--border); }
+#commands li, #commands p { padding: 10px 12px; overflow-wrap: anywhere; }
+#commands li { cursor: pointer; min-height: 44px; }
+#commands li:hover { background: var(--accent); }
+#commands li[aria-selected=true] { background: var(--accent-strong); box-shadow: inset 3px 0 var(--info); }
+#commands small { display: block; color: var(--muted-foreground); }
+@media (min-width: 768px) {
+  .bar .mx { display: none; }
+}

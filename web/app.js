@@ -1,3 +1,5 @@
+import {initCommands} from "./commands.js";
+import {composerTray, messageParts} from "./attachments.js";
 import {readDraft, writeDraft, clearDraft} from "./drafts.js";
 import {initQuote} from "./quote.js";
 import {notice} from "./notice.js";
@@ -17,12 +19,13 @@ import {pinned as isPinned, togglePin} from "./pins.js";
 import {makeDraft} from "./draft.js";
 import {Session} from "./session.js";
 import {activityPanel} from "./activity.js";
-import {initLightbox, makeTray} from "./images.js";
+import {initLightbox} from "./images.js";
 
 const $ = id => document.getElementById(id);
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
+  if (tag === "button") node.type = "button";
   if (text != null) node.textContent = text;
   return node;
 }
@@ -83,7 +86,7 @@ async function welcome(reply) {
     recent.clear();
     list = {...list, status: "loading", revision: null, generation: reply.server.generation};
   }
-  loadProviders(client).then(() => { if (open) drawHeader(); }).catch(() => {});
+  loadProviders(client).then(() => { if (open) drawHeader(); else newChat.drawModel(); }).catch(() => {});
   watch();
   if (open) follow(open.id);
   else if (window.history.state?.id) follow(window.history.state.id);
@@ -186,7 +189,13 @@ function paintList() {
   finished = view.finished;
   const nodes = view.items.map(item => rowNode(item));
   if (!nodes.length) nodes.push(emptyListNode(view.settledCount));
+  const focused = document.activeElement;
+  const rowId = focused?.closest("#rows .row")?.dataset.id;
   $("rows").replaceChildren(...nodes);
+  if (rowId && focused.classList.length) {
+    const row = document.querySelector(`#rows .row[data-id="${CSS.escape(rowId)}"]`);
+    row?.querySelector("." + focused.classList[0])?.focus({preventScroll: true});
+  }
   $("list-label").textContent = settledView ? "Settled" : "Sessions";
   drawTallies(view.counts);
   $("settled").textContent = settledView ? "‹ Active" : `Settled ${view.settledCount}`;
@@ -274,7 +283,7 @@ function rowNode({row, project, projectLabel, depth, kidCount, unfolded, context
     const body = el("div", "row-body");
     const top = el("div", "row-top");
     if (isPinned("session", row.id)) top.append(el("span", "pin", "📌"));
-    top.append(el("span", "row-title", row.title || "Untitled session"));
+    top.append(el("button", "row-title", row.title || "Untitled session"));
     const sub = el("div", "row-sub");
     sub.append(el("span", "row-project", projectLabel));
     sub.append(el("span", "sep", "·"), el("span", "row-state", isSettled(row) && !settledView ? "Settled" : status));
@@ -286,7 +295,7 @@ function rowNode({row, project, projectLabel, depth, kidCount, unfolded, context
     if (!context) node.append(settleButton(row));
   } else {
     if (isPinned("session", row.id)) node.append(el("span", "pin", "📌"));
-    node.append(el("span", "row-title", row.title || "Untitled session"));
+    node.append(el("button", "row-title", row.title || "Untitled session"));
     if (kidCount) node.append(foldButton(row, kidCount, unfolded));
     node.append(el("span", "row-time", ago(row.last_time)));
   }
@@ -328,7 +337,7 @@ function openRename(row) {
   const input = $("rename-title");
   input.value = row.title || "";
   $("rename-go").disabled = !input.value.trim();
-  $("rename").hidden = false;
+  $("rename").showModal();
   input.focus();
   input.select();
 }
@@ -342,7 +351,7 @@ async function saveRename(event) {
   try {
     const result = await client.command("agents/rename", {id, title});
     if (result.state === "applied") {
-      $("rename").hidden = true;
+      $("rename").close();
       renaming = null;
     } else {
       notice("That session is gone.");
@@ -363,10 +372,10 @@ function actions(title, note, choices) {
   $("row-sheet-actions").replaceChildren(...choices.map(([label, fn, primary]) => {
     const button = el("button", primary ? "btn primary" : "btn", label);
     button.type = "button";
-    button.onclick = () => { $("row-sheet").hidden = true; fn(); };
+    button.onclick = () => { $("row-sheet").close(); fn(); };
     return button;
   }));
-  $("row-sheet").hidden = false;
+  $("row-sheet").showModal();
 }
 
 /* One session, followed */
@@ -388,6 +397,7 @@ function board() {
 }
 
 addEventListener("popstate", event => {
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   const state = event.state || {};
   settledView = !!state.settled;
   if (state.draft) draft();
@@ -429,6 +439,7 @@ async function follow(id, retry = true) {
       throw new Error("Session history changed again. Reopen to refresh.");
     }
     if (!previous && saved && session.reused === saved.history && session.units.length === saved.history.units.length) {
+      renderActivity(session, rows);
       $("earlier").disabled = false;
       return;
     }
@@ -633,7 +644,7 @@ function hasDraftContent() {
 
 function drawComposer() {
   drawModel();
-  const busy = Boolean(tray && tray.uploading());
+  const busy = Boolean(open?.draft?.sending || tray?.uploading());
   const stop = working() && !hasDraftContent() && !busy;
   $("send").dataset.mode = stop ? "stop" : "send";
   $("send").disabled = busy;
@@ -641,25 +652,26 @@ function drawComposer() {
 }
 
 async function submit(mode = "now") {
-  if (!open || (tray && tray.uploading())) return;
+  if (!open || open.draft?.sending || tray.uploading()) return;
   const text = $("message").value;
-  const images = tray ? tray.paths() : [];
-  if (!text.trim() && !images.length) {
+  const paths = tray.paths();
+  if (!text.trim() && !paths.length) {
     if (working()) return interrupt();
     return;
   }
-  const key = JSON.stringify([text, images]);
+  const key = JSON.stringify([text, paths]);
   const draft = open.draft && open.draft.key === key ? open.draft : (open.draft = {key, id: uuid()});
+  draft.sending = true;
   $("send").disabled = true;
   try {
-    const params = {id: open.id, text, mode, draftId: draft.id, ...(images.length ? {images} : {})};
+    const params = {id: open.id, mode, draftId: draft.id, ...messageParts(text, paths)};
     const result = await client.command("agents/send", params);
     if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
       clearDraft(params.id, text);
       if (open?.id !== params.id) return;
       if ($("message").value === text) $("message").value = "";
       if (open.draft !== draft) return;
-      if (tray) tray.clear();
+      tray.removeSent(paths);
       open.draft = null;
       toEnd();
     } else {
@@ -672,7 +684,7 @@ async function submit(mode = "now") {
       ? "That draft changed: send again." : `Not sent: ${err.message}`);
     if (err.kind === "draft-conflict") open.draft = null;
   } finally {
-    $("send").disabled = false;
+    draft.sending = false;
     drawComposer();
   }
 }
@@ -705,7 +717,7 @@ function chooseModel() {
   $("switch-model").dataset.provider = row.provider || "";
   fillModels($("switch-model"), row.provider, row.model || "");
   fillEfforts($("switch-effort"), row.provider, row.model, row.effort || "");
-  $("switch").hidden = false;
+  $("switch").showModal();
 }
 
 async function switchModel(event) {
@@ -714,7 +726,7 @@ async function switchModel(event) {
   $("switch-go").disabled = true;
   try {
     await client.command("agents/select", {id: open.id, ...(model ? {model} : {}), ...(effort ? {effort} : {})});
-    $("switch").hidden = true;
+    $("switch").close();
   } catch (err) {
     notice(err.kind === "unknown-method" ? "This Romacs can't switch models from here yet (no agents/select)."
       : `Not switched: ${err.message}`);
@@ -724,12 +736,13 @@ async function switchModel(event) {
 }
 
 /* Starting a session: the draft view, a step of history like a session */
-const showDraft = makeDraft({client, isPinned, notice, started: id => {
+const newChat = makeDraft({client, isPinned, notice, started: id => {
   window.history.replaceState({id, depth: window.history.state.depth, settled: settledView}, "");
   follow(id);
 }});
 
 function leaveSession() {
+  if (document.body.dataset.view === "draft") newChat.clearAttachments();
   if (open) {
     open.remember(recent, readingPosition());
     client.request("agents/session.close", {id: open.id}).catch(() => {});
@@ -751,7 +764,7 @@ function draft(from) {
   leaveSession();
   document.body.dataset.view = "draft";
   drawList();
-  showDraft(from);
+  newChat.show(from);
 }
 
 /* Small things */
@@ -832,34 +845,29 @@ $("message").onkeydown = event => {
 $("new").onclick = () => newSession();
 $("settled").onclick = toggleSettled;
 $("settle-finished").onclick = settleFinished;
-$("row-sheet-cancel").onclick = () => { $("row-sheet").hidden = true; };
+$("row-sheet-cancel").onclick = () => { $("row-sheet").close(); };
 $("title").onclick = () => openRename(open && (open.row || rows.get(open.id)));
-$("title").onkeydown = event => {
-  if (event.key === "Enter" || event.key === " ") {
-    event.preventDefault();
-    openRename(open && (open.row || rows.get(open.id)));
-  }
-};
 $("rename-title").oninput = () => { $("rename-go").disabled = !$("rename-title").value.trim(); };
 $("rename-form").onsubmit = saveRename;
-$("rename-cancel").onclick = () => { $("rename").hidden = true; renaming = null; };
-$("rename").addEventListener("click", event => {
-  if (event.target === $("rename")) { $("rename").hidden = true; renaming = null; }
-});
+$("rename-cancel").onclick = () => { $("rename").close(); renaming = null; };
+for (const sheet of document.querySelectorAll(".sheet")) {
+  sheet.onclick = event => { if (event.target === sheet) sheet.close(); };
+  sheet.onclose = () => {
+    if (sheet.contains($("notice"))) document.body.append($("notice"));
+  };
+}
 linkPickers({model: $("switch-model"), effort: $("switch-effort")});
 $("model").onclick = chooseModel;
 $("switch-form").onsubmit = switchModel;
-$("switch-cancel").onclick = () => { $("switch").hidden = true; };
+$("switch-cancel").onclick = () => { $("switch").close(); };
 $("switch-new").onclick = () => {
   const row = open && (open.row || rows.get(open.id));
-  $("switch").hidden = true;
+  $("switch").close();
   newSession(row && {cwd: row.cwd, provider: row.provider, model: row.model, effort: row.effort});
 };
 
 initLightbox();
-tray = makeTray({
-  container: $("attachments"), input: $("attach-file"), trigger: $("attach"),
-  textarea: $("message"), onChange: drawComposer, notice,
-});
+tray = composerTray("", drawComposer, notice);
 
 drawList();
+initCommands({rows, visit, board: toBoard, latest: toEnd});

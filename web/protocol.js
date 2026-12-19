@@ -5,8 +5,19 @@
 
 export const uuid = () => crypto.randomUUID();
 
-const instance = localStorage.getItem("romacs-instance") || uuid();
-localStorage.setItem("romacs-instance", instance);
+function clientInstance() {
+  const id = uuid();
+  try {
+    const saved = localStorage.getItem("romacs-instance");
+    if (saved) return saved;
+    localStorage.setItem("romacs-instance", id);
+  } catch {
+    // Reconnects still share this page's ID.
+  }
+  return id;
+}
+
+const instance = clientInstance();
 
 export class RpcError extends Error {
   constructor(error) {

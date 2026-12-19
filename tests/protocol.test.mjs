@@ -27,3 +27,12 @@ test("session pages retain queue and answering entries alongside pending request
   assert.deepEqual(requests.slice(1), [["agents/session.open", {id: "s"}], ["agents/page", {more: "next"}]]);
   assert.deepEqual(result, {revision: 0, pending: ["p"], queue: ["first", "second"], answering: [{id: "p"}], more: null});
 });
+
+test("blocked site storage still allows startup and in-memory pins", async () => {
+  const blocked = () => { throw new Error("storage disabled"); };
+  globalThis.localStorage = {getItem: blocked, setItem: blocked};
+  await import("../web/protocol.js?blocked");
+  const {pinned, togglePin} = await import("../web/pins.js?blocked");
+  togglePin("session", "abc");
+  assert.ok(pinned("session", "abc"));
+});

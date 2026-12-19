@@ -1,16 +1,18 @@
 import {copyButton} from "./clipboard.js";
+import {localMediaFromUrl, mediaCard} from "./images.js";
 // Streaming-safe Markdown renderer returning plain semantic DOM nodes.
 
 const MAX_BLOCK_DEPTH = 32;
 const MAX_INLINE_DEPTH = 16;
 const ESCAPABLE = /^\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/;
 const BARE_URL = /^https?:\/\/[^\s<>"'`]+/i;
+const BARE_FILE_URL = /^file:\/\/\/[^\s<>"'`]+/i;
 const BARE_PATH = /^\/[A-Za-z0-9._@+-]+(?:\/[A-Za-z0-9._~@%+-]+)+(?::\d+(?::\d+)?)?(?:#L\d+(?:-L?\d+)?)?/;
 
-export function renderMarkdown(text) {
+export function renderMarkdown(text, {streaming = false} = {}) {
   const frag = document.createDocumentFragment();
   if (text == null || text === "") return frag;
-  parseBlocks(String(text).replace(/\r\n?/g, "\n").split("\n"), frag, 0);
+  parseBlocks(streaming, String(text).replace(/\r\n?/g, "\n").split("\n"), frag, 0);
   return frag;
 }
 
@@ -127,7 +129,7 @@ function isBlockStart(lines, i) {
     /^ {0,3}>/.test(line) || !!isTableStart(lines, i) || !!(li && li.indent <= 3);
 }
 
-function parseBlocks(lines, parent, depth) {
+function parseBlocks(streaming, lines, parent, depth) {
   for (let i = 0; i < lines.length; ) {
     const line = lines[i];
     if (/^\s*$/.test(line)) { i++; continue; }
@@ -154,7 +156,7 @@ function parseBlocks(lines, parent, depth) {
     const heading = matchHeading(line);
     if (heading) {
       const h = el(`h${heading.level}`);
-      parseInline(heading.text, h, 0, false);
+      parseInline(streaming, heading.text, h, 0, false);
       parent.appendChild(h); i++; continue;
     }
 
@@ -162,42 +164,42 @@ function parseBlocks(lines, parent, depth) {
       const inner = [];
       while (i < lines.length && /^ {0,3}>/.test(lines[i])) inner.push(lines[i++].replace(/^ {0,3}>[ \t]?/, ""));
       const bq = el("blockquote");
-      parseBlocks(inner, bq, depth + 1);
+      parseBlocks(streaming, inner, bq, depth + 1);
       parent.appendChild(bq); continue;
     }
 
     const table = isTableStart(lines, i);
-    if (table) { i = renderTable(lines, i, table, parent); continue; }
+    if (table) { i = renderTable(streaming, lines, i, table, parent); continue; }
 
     const listItem = matchListItem(line);
-    if (listItem && depth < MAX_BLOCK_DEPTH) { i = renderList(lines, i, listItem, parent, depth); continue; }
+    if (listItem && depth < MAX_BLOCK_DEPTH) { i = renderList(streaming, lines, i, listItem, parent, depth); continue; }
 
     const paraLines = [];
     while (i < lines.length && (paraLines.length === 0 || !isBlockStart(lines, i))) paraLines.push(lines[i++]);
     const p = el("p");
     for (let k = 0; k < paraLines.length; k++) {
       const text = k < paraLines.length - 1 ? paraLines[k].replace(/(?:\\|[ \t]{2,})$/, "") : paraLines[k];
-      parseInline(text, p, 0, false);
+      parseInline(streaming, text, p, 0, false);
       if (k < paraLines.length - 1) p.appendChild(el("br"));
     }
     parent.appendChild(p);
   }
 }
 
-function buildTableRow(cells, aligns, cellTag) {
+function buildTableRow(streaming, cells, aligns, cellTag) {
   const tr = el("tr");
   for (let c = 0; c < aligns.length; c++) {
     const cell = el(cellTag);
     if (aligns[c]) cell.setAttribute("align", aligns[c]);
-    parseInline(cells[c] || "", cell, 0, false);
+    parseInline(streaming, cells[c] || "", cell, 0, false);
     tr.appendChild(cell);
   }
   return tr;
 }
 
-function renderTable(lines, start, { headers, aligns }, parent) {
+function renderTable(streaming, lines, start, { headers, aligns }, parent) {
   const table = el("table"), thead = el("thead");
-  thead.appendChild(buildTableRow(headers, aligns, "th"));
+  thead.appendChild(buildTableRow(streaming, headers, aligns, "th"));
   table.appendChild(thead);
   let i = start + 2, tbody = null;
   while (i < lines.length) {
@@ -205,14 +207,14 @@ function renderTable(lines, start, { headers, aligns }, parent) {
     if (/^\s*$/.test(line) || !line.includes("|") || matchFenceOpen(line) || matchHeading(line) ||
         isHr(line) || /^ {0,3}>/.test(line) || (li && li.indent <= 3)) break;
     if (!tbody) tbody = table.appendChild(el("tbody"));
-    tbody.appendChild(buildTableRow(splitTableRow(line), aligns, "td"));
+    tbody.appendChild(buildTableRow(streaming, splitTableRow(line), aligns, "td"));
     i++;
   }
   parent.appendChild(table);
   return i;
 }
 
-function renderList(lines, start, first, parent, depth) {
+function renderList(streaming, lines, start, first, parent, depth) {
   const list = el(first.ordered ? "ol" : "ul");
   if (first.ordered && first.start !== 1) list.setAttribute("start", String(first.start));
   const baseIndent = first.indent;
@@ -249,13 +251,13 @@ function renderList(lines, start, first, parent, depth) {
       if (isHr(line) || matchListItem(line) || isBlockStart(lines, i)) break;
       body.push(line); i++;
     }
-    list.appendChild(buildListItem(body, depth));
+    list.appendChild(buildListItem(streaming, body, depth));
   }
   parent.appendChild(list);
   return i;
 }
 
-function buildListItem(body, depth) {
+function buildListItem(streaming, body, depth) {
   const li = el("li");
   const task = /^\[([ xX])\](?:[ \t]+(.*)|$)/.exec(body[0]);
   if (task) {
@@ -269,7 +271,7 @@ function buildListItem(body, depth) {
     if (body[0] !== "") li.appendChild(document.createTextNode(" "));
   }
   const inner = document.createDocumentFragment();
-  parseBlocks(body, inner, depth + 1);
+  parseBlocks(streaming, body, inner, depth + 1);
   if (inner.firstChild && inner.firstChild.tagName === "P") {
     const p = inner.firstChild;
     inner.removeChild(p);
@@ -381,7 +383,7 @@ function findCloseDelim(str, from, delim, wordBoundary) {
   return -1;
 }
 
-function parseInline(str, parent, depth, inLink) {
+function parseInline(streaming, str, parent, depth, inLink) {
   if (!str) return;
   if (depth >= MAX_INLINE_DEPTH) { parent.appendChild(document.createTextNode(str)); return; }
   let buf = "";
@@ -407,13 +409,19 @@ function parseInline(str, parent, depth, inLink) {
       buf += str.slice(i, i + ticks); i += ticks; continue;
     }
 
-    if (ch === "[" && !inLink) {
-      const link = matchLink(str, i);
+    const imageLink = ch === "!" && str[i + 1] === "[";
+    if (!inLink && (ch === "[" || imageLink)) {
+      const link = matchLink(str, imageLink ? i + 1 : i);
       if (link) {
         flush();
+        const local = !streaming && localMediaFromUrl(link.url);
+        if (local) {
+          parent.appendChild(mediaCard(local.url, local.kind, link.label.trim() || local.name, {inline: true}));
+          i = link.end; continue;
+        }
         const href = safeHref(link.url);
         const target = href ? makeLink(href) : isAbsPath(link.url) ? el("span", "path") : null;
-        parseInline(link.label, target || parent, depth + 1, true);
+        parseInline(streaming, link.label || (imageLink ? link.url : ""), target || parent, depth + 1, true);
         if (target) parent.appendChild(target);
         i = link.end; continue;
       }
@@ -426,10 +434,27 @@ function parseInline(str, parent, depth, inLink) {
       if (href) { flush(); parent.appendChild(makeLink(href, clean)); i += clean.length; continue; }
     }
 
+    if (!inLink && (ch === "f" || ch === "F") && (i === 0 || !/[A-Za-z0-9_]/.test(str[i - 1]))) {
+      const m = BARE_FILE_URL.exec(str.slice(i));
+      const clean = m ? trimTrailingPunct(m[0]) : "";
+      const local = !streaming && clean ? localMediaFromUrl(clean) : null;
+      if (local) {
+        flush();
+        parent.appendChild(mediaCard(local.url, local.kind, local.name, {inline: true}));
+        i += clean.length; continue;
+      }
+    }
+
     if (!inLink && ch === "/" && (i === 0 || !/[A-Za-z0-9_./:<-]/.test(str[i - 1]))) {
       const m = BARE_PATH.exec(str.slice(i));
       const clean = m ? trimTrailingPunct(m[0]) : "";
-      if (clean.indexOf("/", 1) !== -1) { flush(); parent.appendChild(el("span", "path", clean)); i += clean.length; continue; }
+      if (clean.indexOf("/", 1) !== -1) {
+        flush();
+        const local = !streaming && str.trim() === clean && localMediaFromUrl(clean);
+        if (local) parent.appendChild(mediaCard(local.url, local.kind, local.name, {inline: true}));
+        else parent.appendChild(el("span", "path", clean));
+        i += clean.length; continue;
+      }
     }
 
     if (ch === "*" || ch === "_" || ch === "~") {
@@ -444,7 +469,7 @@ function parseInline(str, parent, depth, inLink) {
               flush();
               const outer = el(kind === "strong-em" ? "strong" : kind);
               const target = kind === "strong-em" ? outer.appendChild(el("em")) : outer;
-              parseInline(str.slice(i + delim.length, close), target, depth + 1, inLink);
+              parseInline(streaming, str.slice(i + delim.length, close), target, depth + 1, inLink);
               parent.appendChild(outer);
               i = close + delim.length; matched = true; break;
             }

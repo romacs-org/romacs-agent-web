@@ -5,6 +5,7 @@ client's static files come from this directory.  /agents is piped, byte for
 byte, to romacs-relay, which checks the caller's tailnet login and origin and
 speaks the Romacs agents protocol (romacs-agents/1) over a WebSocket.
 """
+import fcntl
 import json
 import os
 import selectors
@@ -13,21 +14,24 @@ import socketserver
 import subprocess
 import sys
 import threading
-import uuid
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
+import media
 import workflows
 
+def xdg_path(name, default):
+    path = Path(os.getenv(name) or ".")
+    return path if path.is_absolute() else Path(default)
+
+
 ROOT = Path(__file__).resolve().parent
-RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+RUNTIME = xdg_path("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+CACHE = xdg_path("XDG_CACHE_HOME", Path.home() / ".cache")
 RELAY = RUNTIME / "romacs/relay/http.sock"
 UPLOAD_DIR = CACHE / "romacs-tailnet/uploads"
 WEB = ROOT / "web"
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-FORBIDDEN_PREFIXES = ("/proc", "/sys", "/dev")
 TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
@@ -36,13 +40,10 @@ TYPES = {
     ".svg": "image/svg+xml",
     ".png": "image/png",
 }
-IMAGE_TYPES = {
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webp": "image/webp",
-    ".gif": "image/gif",
-}
+
+detect_image_type = media.detect_image_type
+resolve_image_file = media.resolve_image_file
+read_exact = media.read_exact
 
 
 def static_file(request_path, web_root=WEB):
@@ -52,79 +53,6 @@ def static_file(request_path, web_root=WEB):
     if file.parent != web_root.resolve() or file.suffix not in TYPES or not file.is_file():
         return None
     return file, TYPES[file.suffix]
-
-
-def detect_image_type(head):
-    """Identify (ext, mime) from image header magic bytes, or None."""
-    if head.startswith(b"\x89PNG\r\n\x1a\n"):
-        return ".png", "image/png"
-    if head.startswith(b"\xff\xd8\xff"):
-        return ".jpg", "image/jpeg"
-    if head.startswith((b"GIF87a", b"GIF89a")):
-        return ".gif", "image/gif"
-    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
-        return ".webp", "image/webp"
-    return None
-
-
-def resolve_image_file(raw_path):
-    """Validate an absolute local path as a readable image file, or None."""
-    if not raw_path or not raw_path.startswith("/"):
-        return None
-    try:
-        file = Path(raw_path).resolve(strict=True)
-    except OSError:
-        return None
-    text = str(file)
-    if any(text == p or text.startswith(p + "/") for p in FORBIDDEN_PREFIXES):
-        return None
-    if file.suffix.lower() not in IMAGE_TYPES or not file.is_file():
-        return None
-    try:
-        with file.open("rb") as fh:
-            detected = detect_image_type(fh.read(16))
-    except OSError:
-        return None
-    return (file, detected[1]) if detected else None
-
-
-def save_upload(data, upload_dir=UPLOAD_DIR):
-    """Validate and save uploaded image bytes to upload_dir with 0600 mode."""
-    if not data:
-        raise ValueError("Empty upload")
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise ValueError("Image exceeds 20 MiB limit")
-    detected = detect_image_type(data[:16])
-    if detected is None:
-        raise ValueError("Unsupported image format (use PNG, JPEG, GIF, or WebP)")
-    ext, _mime = detected
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        upload_dir.chmod(0o700)
-    except OSError:
-        pass
-    dest = (upload_dir / f"{uuid.uuid4().hex}{ext}").resolve()
-    fd = os.open(str(dest), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-    except BaseException:
-        dest.unlink(missing_ok=True)
-        raise
-    return dest
-
-
-def read_exact(stream, length):
-    """Read exactly length bytes from an unbuffered stream, or None on EOF."""
-    chunks = []
-    remaining = length
-    while remaining > 0:
-        chunk = stream.read(min(65536, remaining))
-        if not chunk:
-            return None
-        chunks.append(chunk)
-        remaining -= len(chunk)
-    return b"".join(chunks)
 
 
 def shutdown_write(sock):
@@ -161,6 +89,7 @@ def bridge(client, relay):
 class Handler(BaseHTTPRequestHandler):
     # Unbuffered rfile leaves any pipelined WebSocket bytes on self.connection.
     rbufsize = 0
+    timeout = 30  # Bound stalled reads and writes. The bridge selects before reading.
 
     def log_message(self, *_):
         pass
@@ -172,10 +101,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/agents":
             return self.pipe()
+        return self.handle_read(head_only=False)
+
+    def do_HEAD(self):
+        return self.handle_read(head_only=True)
+
+    def handle_read(self, head_only=False):
         if not self.is_owner():
-            return self.reply(403, b"Forbidden\n", "text/plain")
+            return self.reply(403, b"Forbidden\n", "text/plain", head_only=head_only)
         parsed = urlsplit(self.path)
-        if parsed.path == "/workflows":
+        if parsed.path == "/workflows" and not head_only:
             session = parse_qs(parsed.query).get("id", [""])[0]
             try:
                 runs = workflows.snapshot(self.server.sessions, session)
@@ -184,21 +119,27 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, KeyError, TypeError):
                 return self.reply_json(503, {"error": "Workflow data unavailable"})
             return self.reply_json(200, runs)
-        if parsed.path == "/image":
-            return self.serve_image(parsed.query)
+        if parsed.path in ("/image", "/media"):
+            return self.serve_media(parsed.query, image=parsed.path == "/image", head_only=head_only)
         found = static_file(self.path)
         if found is None:
-            return self.reply(404, b"Not found\n", "text/plain")
+            return self.reply(404, b"Not found\n", "text/plain", head_only=head_only)
         file, mime = found
-        self.reply(200, file.read_bytes(), mime)
+        self.reply(200, file.read_bytes(), mime, head_only=head_only)
+
+    def drain_remaining(self, remaining):
+        if 0 < remaining <= 65536:
+            read_exact(self.rfile, remaining)
+        elif remaining > 65536:
+            self.close_connection = True
 
     def drain_small_body(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
+            self.close_connection = True
             return
-        if 0 < length <= 65536:
-            read_exact(self.rfile, length)
+        self.drain_remaining(length)
 
     def do_POST(self):
         if not self.is_owner():
@@ -209,54 +150,94 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, b"Not found\n", "text/plain")
         return self.handle_upload()
 
-    def serve_image(self, query):
+    def serve_media(self, query, *, image, head_only):
         raw_path = (parse_qs(query).get("path") or [""])[0]
-        found = resolve_image_file(raw_path)
-        if found is None:
-            return self.reply(404, b"Not found\n", "text/plain")
-        file, mime = found
-        try:
-            body = file.read_bytes()
-        except OSError:
-            return self.reply(404, b"Not found\n", "text/plain")
-        self.reply(200, body, mime, cache="private, max-age=3600")
+        opened = media.open_media_file(raw_path, image=image)
+        if opened is None:
+            return self.reply(404, b"Not found\n", "text/plain", head_only=head_only)
+        fh, media_type, total_size = opened
+        with fh:
+            try:
+                byte_range = media.parse_range_headers(self.headers.get_all("Range"), total_size)
+            except media.RangeNotSatisfiableError:
+                return self.reply(
+                    416,
+                    b"Range not satisfiable\n",
+                    "text/plain",
+                    headers={
+                        "Accept-Ranges": "bytes",
+                        "Content-Range": f"bytes */{total_size}",
+                    },
+                    head_only=head_only,
+                )
+            extra = {"Accept-Ranges": "bytes"}
+            if byte_range is None:
+                code, start, length = 200, 0, total_size
+            else:
+                code, start, length = 206, byte_range.start, byte_range.length
+                extra["Content-Range"] = byte_range.content_range
+            self.send_head(code, media_type.mime, length, cache="private, max-age=3600", headers=extra)
+            if not head_only and not media.stream_file_range(fh, self.wfile, start, length):
+                self.close_connection = True
 
     def handle_upload(self):
         try:
-            length = int(self.headers.get("Content-Length", ""))
-        except ValueError:
-            return self.reply_json(400, {"error": "Missing or invalid Content-Length"})
-        if length <= 0:
-            return self.reply_json(400, {"error": "Empty upload"})
-        if length > MAX_UPLOAD_BYTES:
-            return self.reply_json(413, {"error": "Image exceeds 20 MiB limit"})
-        data = read_exact(self.rfile, length)
-        if data is None:
-            return self.reply_json(400, {"error": "Incomplete upload"})
-        try:
-            saved = save_upload(data, self.server.upload_dir)
-        except ValueError as err:
+            length = media.parse_content_length(self.headers)
+        except media.UploadError as err:
+            self.drain_small_body()
+            self.close_connection = True
             return self.reply_json(400, {"error": str(err)})
-        except OSError as err:
-            return self.reply_json(500, {"error": f"Could not save upload: {err}"})
+        limits = self.server.upload_limits
+        content_type = self.headers.get("Content-Type", "")
+        try:
+            saved, media_type = media.save_upload_stream(
+                self.rfile,
+                length,
+                upload_dir=self.server.upload_dir,
+                content_type=content_type,
+                limits=limits,
+            )
+        except media.UploadTooLargeError as err:
+            self.drain_remaining(length - err.bytes_read)
+            self.close_connection = True
+            return self.reply_json(413, {"error": str(err)})
+        except media.UploadError as err:
+            self.drain_remaining(length - err.bytes_read)
+            self.close_connection = True
+            return self.reply_json(400, {"error": str(err)})
+        except OSError:
+            self.close_connection = True
+            return self.reply_json(500, {"error": "Could not save upload"})
         path = str(saved)
-        self.reply_json(200, {"path": path, "url": f"/image?path={quote(path, safe='/')}"})
+        self.reply_json(200, {"path": path, "url": media.upload_url(path, media_type)})
 
     def reply_json(self, code, payload):
         self.reply(code, json.dumps(payload).encode("utf-8"), "application/json; charset=utf-8")
 
-    def reply(self, code, body, mime, cache="no-cache"):
+    def send_head(self, code, mime, length, cache="no-cache", headers=None):
         self.send_response(code)
+        if code >= 400:
+            self.send_header("Connection", "close")
         self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(length))
         self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
+        if headers:
+            for key, value in headers.items():
+                self.send_header(key, value)
         self.end_headers()
-        self.wfile.write(body)
+
+    def reply(self, code, body, mime, cache="no-cache", headers=None, head_only=False):
+        self.send_head(code, mime, len(body), cache=cache, headers=headers)
+        if not head_only:
+            self.wfile.write(body)
+        if code >= 400:
+            shutdown_write(self.connection)
 
     def pipe(self):
         """Hand the WebSocket upgrade to the relay and bridge until closed."""
         relay = socket.socket(socket.AF_UNIX)
+        relay.settimeout(10)
         try:
             relay.connect(str(self.server.relay_path))
         except OSError:
@@ -299,9 +280,10 @@ def tailnet_owner():
 class Server(socketserver.ThreadingUnixStreamServer):
     request_queue_size = 64  # Parallel module fetches arrive together over Tailscale.
     daemon_threads = True
-    sessions = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "romacs/agents"
+    sessions = xdg_path("XDG_STATE_HOME", Path.home() / ".local/state") / "romacs/agents"
     relay_path = RELAY
     upload_dir = UPLOAD_DIR
+    upload_limits = media.DEFAULT_UPLOAD_LIMITS
     owner = None
     owner_lookup = staticmethod(tailnet_owner)
 
@@ -319,10 +301,21 @@ class Server(socketserver.ThreadingUnixStreamServer):
 
 
 def main(path):
-    path.unlink(missing_ok=True)
-    with Server(str(path), Handler) as server:
-        path.chmod(0o600)
-        server.serve_forever()
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.with_name(path.name + ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if path.is_socket():
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.settimeout(1)
+                try:
+                    probe.connect(str(path))
+                except ConnectionRefusedError:
+                    path.unlink()
+                else:
+                    raise RuntimeError(f"Already listening on {path}")
+        with Server(str(path), Handler) as server:
+            path.chmod(0o600)
+            server.serve_forever()
 
 
 if __name__ == "__main__":

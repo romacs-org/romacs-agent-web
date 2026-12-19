@@ -286,5 +286,21 @@ class ServerIntegrationTest(unittest.TestCase):
         self.assertTrue(received and b"PING" in received[0])
 
 
+class StartupTest(unittest.TestCase):
+    def test_refuses_to_replace_a_file_or_live_socket(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "http.sock"
+            path.write_text("keep")
+            with self.assertRaises(OSError):
+                server.main(path)
+            self.assertEqual(path.read_text(), "keep")
+            path.unlink()
+            with server.Server(str(path), server.Handler):
+                inode = path.stat().st_ino
+                with self.assertRaises(RuntimeError):
+                    server.main(path)
+                self.assertEqual(inode, path.stat().st_ino)
+
+
 if __name__ == "__main__":
     unittest.main()

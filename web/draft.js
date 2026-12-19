@@ -1,3 +1,4 @@
+import {composerTray, messageParts} from "./attachments.js";
 // A new session as t3code's draft thread: "What should we work on in
 // PROJECT?" over a composer whose chip chooses the model.  The first message
 // starts the session (agents/start).  Its text and choice survive a refresh
@@ -30,6 +31,7 @@ export function makeDraft({client, isPinned, notice, started}) {
   const $ = id => document.getElementById(id);
   let projects = [];
   let loading = false, sending = false;
+  let revision = 0;
   cached("projects").then(saved => {
     if (projects.length || !Array.isArray(saved) || !saved.every(p => typeof p?.cwd === "string")) return;
     projects = saved;
@@ -56,8 +58,11 @@ export function makeDraft({client, isPinned, notice, started}) {
     $("draft-model").replaceChildren(...parts);
   }
 
+  const tray = composerTray("draft-", drawSend, notice);
+
   function drawSend() {
-    $("draft-send").disabled = sending || !choice.cwd || !$("draft-message").value.trim();
+    $("draft-send").disabled = sending || !choice.cwd || tray.uploading() ||
+      (!$("draft-message").value.trim() && !tray.paths().length);
   }
 
   async function loadProjects() {
@@ -75,7 +80,7 @@ export function makeDraft({client, isPinned, notice, started}) {
   }
 
   function displayProjects() {
-    if (!$("projects").hidden) drawProjects();
+    if ($("projects").open) drawProjects();
     if (!choice.cwd && projects.length) choose({...choice, cwd: matchProjects(projects, "", pinned)[0].cwd});
     drawProject();
   }
@@ -87,7 +92,7 @@ export function makeDraft({client, isPinned, notice, started}) {
       item.type = "button";
       item.classList.toggle("chosen", project.cwd === choice.cwd);
       item.append(el("span", "project-name", nameOf(project.cwd)), el("span", "project-path", home(project.cwd)));
-      item.onclick = () => { choose({...choice, cwd: project.cwd}); $("projects").hidden = true; drawProject(); $("draft-message").focus(); };
+      item.onclick = () => { choose({...choice, cwd: project.cwd}); $("projects").close(); drawProject(); $("draft-message").focus(); };
       return item;
     }));
     if (!found.length) $("project-list").replaceChildren(el("p", "sheet-note", "No matching projects."));
@@ -96,7 +101,7 @@ export function makeDraft({client, isPinned, notice, started}) {
   function chooseProject() {
     $("project-query").value = "";
     drawProjects();
-    $("projects").hidden = false;
+    $("projects").showModal();
     $("project-query").focus();
   }
 
@@ -104,29 +109,38 @@ export function makeDraft({client, isPinned, notice, started}) {
     fillProviders($("draft-provider"), choice.provider);
     fillModels($("draft-model-id"), choice.provider, choice.model);
     fillEfforts($("draft-effort"), choice.provider, choice.model, choice.effort);
-    $("draft-models").hidden = false;
+    $("draft-models").showModal();
   }
 
   function takeModel(event) {
     event.preventDefault();
     choose({...choice, provider: $("draft-provider").value, model: $("draft-model-id").value, effort: $("draft-effort").value});
-    $("draft-models").hidden = true;
+    $("draft-models").close();
     drawModel();
   }
 
   async function start(event) {
     event.preventDefault();
-    const text = $("draft-message").value, prompt = text.trim();
-    if (sending || !choice.cwd || !prompt) return;
+    const text = $("draft-message").value, paths = tray.paths();
+    const prompt = messageParts(text.trim(), paths, false).text;
+    if (sending || !choice.cwd || tray.uploading() || !prompt) return;
+    const origin = revision;
     sending = true;
     $("draft-send").disabled = true;
     try {
       const params = {cwd: choice.cwd, prompt};
       for (const key of ["provider", "model", "effort"]) if (choice[key]) params[key] = choice[key];
       const result = await client.command("agents/start", params);
+      if (origin !== revision) return;
+      tray.removeSent(paths);
       clearDraft(null, text);
       if ($("draft-message").value === text) $("draft-message").value = "";
-      if (result.id) started(result.id);
+      if (!result.id || document.body.dataset.view !== "draft") return;
+      if ($("draft-message").value || tray.uploading() || tray.paths().length) {
+        notice("Session started. Your new draft is still here.");
+      } else {
+        started(result.id);
+      }
     } catch (err) {
       notice(`Not started: ${err.message}`);
     } finally {
@@ -135,23 +149,21 @@ export function makeDraft({client, isPinned, notice, started}) {
     }
   }
 
-  const closeOnBackdrop = sheet => sheet.addEventListener("click", event => { if (event.target === sheet) sheet.hidden = true; });
   $("draft-project").onclick = chooseProject;
   $("project-query").oninput = drawProjects;
   $("draft-model").onclick = chooseModel;
   $("draft-models-form").onsubmit = takeModel;
-  $("draft-models-cancel").onclick = () => { $("draft-models").hidden = true; };
+  $("draft-models-cancel").onclick = () => { $("draft-models").close(); };
   $("draft-composer").onsubmit = start;
   $("draft-message").oninput = () => { writeDraft(null, $("draft-message").value); drawSend(); };
   $("draft-message").onkeydown = event => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) start(event);
   };
-  closeOnBackdrop($("projects"));
-  closeOnBackdrop($("draft-models"));
   linkPickers({provider: $("draft-provider"), model: $("draft-model-id"), effort: $("draft-effort")});
 
   // Show the draft; FROM ({cwd, provider, model, effort}) seeds its choices.
-  return function show(from) {
+  function show(from) {
+    revision++;
     if (from) choose(from);
     $("draft-message").value = readDraft(null);
     displayProjects();
@@ -159,4 +171,5 @@ export function makeDraft({client, isPinned, notice, started}) {
     loadProjects();
     $("draft-message").focus();
   };
+  return {show, drawModel, clearAttachments: tray.clear};
 }

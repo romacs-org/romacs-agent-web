@@ -44,6 +44,7 @@ export function swipeable(row, {label, act, hold}) {
 
   row.addEventListener("pointerdown", event => {
     if (start || event.button !== 0) return;
+    if (event.target.closest(".count, .settle-btn")) return;
     start = {x: event.clientX, y: event.clientY, id: event.pointerId};
     used = false;
     busy = true;
