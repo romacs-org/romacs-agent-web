@@ -21,6 +21,24 @@ describe("romacs-agent-web browser smoke tests", () => {
     await harness?.close();
   });
 
+  it("shows session details on a narrow board without opening the thread on release", async t => {
+    const app = await harness.openApp({viewport: {width: 320, height: 568}, hasTouch: true});
+    t.after(app.close);
+    const {page} = app;
+    const touch = await page.context().newCDPSession(page);
+    const {x, y} = await page.locator('.row[data-id="sess-claude"] .row-body').boundingBox();
+    await touch.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [{x: x + 20, y: y + 15}]});
+    await page.locator("#row-sheet-note").waitFor();
+    await touch.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+    assert.equal(await page.textContent("#row-sheet-title"), "Audit routing");
+    assert.match(await page.textContent("#row-sheet-note"), /alpha · Working: Inspecting tests/);
+    await page.tap("#row-sheet-cancel");
+    assert.equal(await page.getAttribute("body", "data-view"), "list");
+    await page.tap('.row[data-id="sess-claude"] .row-body');
+    await page.waitForSelector('body[data-view="thread"]');
+    app.assertNoErrors();
+  });
+
   it("desktop board lists active rows, folds children, searches, and settles sessions", async () => {
     const app = await harness.openApp({viewport: DESKTOP_VIEWPORT});
     const {page, relay} = app;
@@ -306,11 +324,109 @@ describe("romacs-agent-web browser smoke tests", () => {
     }
   });
 
+  it("follows the latest reply through approvals without moving a reader in history", async t => {
+    const app = await harness.openApp({viewport: {width: 320, height: 568}});
+    t.after(app.close);
+    const {page, relay} = app;
+    const id = "sess-done";
+    relay.sessions.get(id).units[1].events[0].text = "One line of a long reply.\n".repeat(60);
+    await page.locator(`.row[data-id="${id}"] .row-title`).click();
+    await page.waitForSelector("#events .markdown");
+    const log = page.locator("#scroller");
+    const position = () => log.evaluate(async el => {
+      // Let the browser deliver resize observations before measuring.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return {top: el.scrollTop, gap: el.scrollHeight - el.clientHeight - el.scrollTop};
+    });
+    const ask = key => relay.pushPending(id, {
+      handle: {id: key}, kind: "approval",
+      tool: {name: "Bash", input: {command: "npm test"}, reason: "Run the checks."},
+    });
+    assert.ok((await position()).gap <= 2);
+    ask("first");
+    await page.waitForSelector("#pending .allow");
+    assert.ok((await position()).gap <= 2);
+    await page.click("#pending .allow");
+    await page.waitForSelector("#pending .allow", {state: "hidden"});
+    await log.evaluate(el => { el.scrollTop = 100; });
+    ask("second");
+    await page.waitForSelector("#pending .allow");
+    assert.equal((await position()).top, 100);
+    app.assertNoErrors();
+  });
+
+  it("gives approvals space and lets the user reopen activity", async t => {
+    const app = await harness.openApp({viewport: MOBILE_VIEWPORT});
+    t.after(app.close);
+    const {page, relay} = app;
+    await page.click('.row[data-id="sess-claude"] .row-title');
+    const worker = page.locator("#activity .worker.workflow");
+    await worker.waitFor();
+    relay.pushPending("sess-claude", {
+      handle: {id: "check"}, kind: "approval",
+      tool: {name: "Bash", input: {command: "npm run test:audio"}, reason: "Run the playback checks in Chromium."},
+    });
+    const toggle = page.locator(".activity-toggle");
+    await toggle.waitFor();
+    assert.match(await toggle.textContent(), /1 thread · 1 agent · 1 workflow/);
+    assert.equal(await worker.isVisible(), false);
+    await toggle.click();
+    assert.ok(await worker.isVisible());
+    await page.setViewportSize({width: 320, height: 568});
+    assert.ok(await page.locator("#pending .allow").evaluate(button => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + 5, box.bottom - 5));
+    }));
+    await toggle.click();
+    await page.setViewportSize(MOBILE_VIEWPORT);
+    await page.click("#pending .allow");
+    await worker.waitFor();
+    assert.equal(await toggle.isVisible(), false);
+    app.assertNoErrors();
+  });
+
+  it("keeps approvals reachable above a multiline draft with a landscape keyboard", async t => {
+    const app = await harness.openApp({viewport: {width: 568, height: 240}});
+    t.after(app.close);
+    const {page, relay} = app;
+    await page.click('.row[data-id="sess-claude"] .row-body');
+    await page.fill("#message", "More detail\n".repeat(12));
+    relay.pushPending("sess-claude", {handle: {id: "check"}, kind: "approval"});
+    await page.locator("#pending .allow").waitFor({state: "attached"});
+    assert.ok(await page.locator(".composer-stack").evaluate(stack => stack.clientHeight >= 44));
+    await page.click("#pending .allow", {timeout: 2000});
+    await page.waitForSelector("#pending .allow", {state: "hidden"});
+    app.assertNoErrors();
+  });
+
+  it("opens a delegated thread above a tall pending question", async t => {
+    const app = await harness.openApp({viewport: {width: 320, height: 568}});
+    t.after(app.close);
+    const {page, relay} = app;
+    await page.click('.row[data-id="sess-claude"] .row-body');
+    await page.locator(".worker.thread").waitFor({state: "attached"});
+    relay.pushPending("sess-claude", {
+      handle: {id: "question"}, kind: "question",
+      questions: ["Audio format", "Video format", "Project location"].map(text => ({id: text, text, free_text: true})),
+    });
+    await page.locator(".q-free").first().waitFor();
+    await page.click(".activity-toggle");
+    await page.click(".worker.thread", {timeout: 2000});
+    await page.waitForFunction(() => document.getElementById("title").textContent === "Verify fixtures");
+    app.assertNoErrors();
+  });
+
   it("M-x switches sessions from touch and keyboard without reopening", async t => {
     const app = await harness.openApp({viewport: MOBILE_VIEWPORT});
     t.after(app.close);
     const {page} = app;
     await page.click("#list .mx");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    const filled = await page.locator("#commands li").evaluateAll(items =>
+      items.filter(item => getComputedStyle(item).backgroundColor !== "rgba(0, 0, 0, 0)")
+        .map(item => item.getAttribute("aria-selected")));
+    assert.deepEqual(filled, ["true"]);
     await page.fill("#command-query", "release beta");
     await page.keyboard.press("Enter");
     await page.waitForSelector('body[data-view="thread"]');
@@ -369,7 +485,7 @@ describe("romacs-agent-web browser smoke tests", () => {
     const app = await harness.openApp({viewport: {width: 320, height: 568}});
     t.after(app.close);
     const {page} = app;
-    await page.locator('.row[data-id="sess-done"] .row-title').press("Enter");
+    await page.locator('.row[data-id="sess-done"] .row-body').press("Enter");
     await page.click("#model");
     await page.keyboard.press("Escape");
     await page.waitForSelector("#switch", {state: "hidden"});

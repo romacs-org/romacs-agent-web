@@ -52,7 +52,16 @@ export function activityPanel(root, {visit, jump, ago, onCount}) {
   const folded = new Set();
   const native = element("div", "native");
   const workflows = element("div", "workflows");
-  root.replaceChildren(native, workflows);
+  const toggle = element("button", "activity-toggle");
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.onclick = () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+  root.replaceChildren(toggle, native, workflows);
+  let threadCount = 0, agentCount = 0, runCount = 0;
+  function summarize() {
+    const counts = [[threadCount, "thread"], [agentCount, "agent"], [runCount, "workflow"]];
+    toggle.textContent = counts.filter(([n]) => n)
+      .map(([n, name]) => n + " " + name + (n === 1 ? "" : "s")).join(" · ") || "Activity";
+  }
   let last = "";
   const watch = watchWorkflows(runs => {
     const groups = runs?.map(run => ({
@@ -61,6 +70,8 @@ export function activityPanel(root, {visit, jump, ago, onCount}) {
     const key = JSON.stringify(groups);
     if (last === key) return;
     last = key;
+    runCount = groups?.length || 0;
+    summarize();
     onCount(groups?.reduce((count, run) => count + run.workers.length, 0) || 0);
     if (groups) workflows.replaceChildren(...workflowNodes(groups, folded));
     else workflows.replaceChildren(element("div", "activity-head", "Workflow data unavailable"));
@@ -70,6 +81,10 @@ export function activityPanel(root, {visit, jump, ago, onCount}) {
     watch(session?.row?.harness === "claude" ? session.id : null);
     const threads = session ? [...rows.values()].filter(r => r.parent === session.id && isLive(r)) : [];
     const agents = session?.running || [];
+    threadCount = threads.length;
+    agentCount = agents.length;
+    summarize();
+    if (!session) toggle.setAttribute("aria-expanded", "false");
     const nodes = [];
     if (threads.length) nodes.push(...section(`Threads (${threads.length})`, threads.map(row => worker({
       kind: "thread", title: row.title || "Delegated thread", activity: row.activity || stateOf(row)[0],

@@ -44,9 +44,9 @@ export function swipeable(row, {label, act, hold}) {
 
   row.addEventListener("pointerdown", event => {
     if (start || event.button !== 0) return;
+    used = false;
     if (event.target.closest(".count, .settle-btn")) return;
     start = {x: event.clientX, y: event.clientY, id: event.pointerId};
-    used = false;
     busy = true;
     clearTimeout(release);
     row.classList.add("pressing");
@@ -83,6 +83,11 @@ export function swipeable(row, {label, act, hold}) {
     Promise.resolve(act()).finally(still);
   });
   row.addEventListener("pointercancel", () => { if (start) end(); });
+  // Touch release can synthesize a click on the newly opened sheet,
+  // outside the row that handles pointer clicks below.
+  row.addEventListener("touchend", event => {
+    if (used && event.cancelable) event.preventDefault();
+  }, {passive: false});
   // A hold or a swipe is not also a tap.
   wrap.addEventListener("click", event => {
     if (release) { clearTimeout(release); release = 0; setTimeout(still); }

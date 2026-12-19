@@ -51,8 +51,9 @@ export function makeDraft({client, isPinned, notice, started}) {
   }
 
   function drawModel() {
-    const parts = [el("span", "provider", choice.provider || "default"),
-      el("span", "name", modelLabel(choice.provider, choice.model))];
+    const parts = [];
+    if (choice.provider) parts.push(el("span", "provider", choice.provider));
+    parts.push(el("span", "name", modelLabel(choice.provider, choice.model)));
     if (choice.effort) parts.push(el("span", "effort", choice.effort));
     parts.push(el("span", "caret", "▾"));
     $("draft-model").replaceChildren(...parts);

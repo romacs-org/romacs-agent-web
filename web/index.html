@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#101012">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,6 +13,8 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/board.css">
+<link rel="stylesheet" href="/thread.css">
 <link rel="stylesheet" href="/commands.css">
 <link rel="stylesheet" href="/media.css">
 <body data-view="list">
@@ -95,6 +97,7 @@
     <button type="button" class="mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog">M-x</button>
   </header>
   <div class="draft-center">
+    <img class="brand-mark draft-mark" src="/icon.svg" alt="">
     <h2 class="draft-hero">Project · <span class="nowrap"><button type="button" id="draft-project" class="draft-project">a project</button></span></h2>
     <form id="draft-composer" class="composer">
       <div class="composer-card">
@@ -117,6 +120,7 @@
 <section class="empty-main">
   <img class="brand-mark big" src="/icon.svg" alt="">
   <p>Select a session, or start a new one.</p>
+  <p class="empty-hint"><kbd>Alt+X</kbd> commands &amp; sessions</p>
 </section>
 
 <dialog id="projects" class="sheet" aria-label="Choose project">
@@ -143,16 +147,16 @@
 
 <dialog id="switch" class="sheet" aria-label="Change model">
   <form id="switch-form" class="sheet-card">
-    <h2>Model</h2>
-    <p id="switch-provider" class="sheet-note"></p>
+    <header class="model-heading">
+      <h2>Next turn</h2>
+      <span id="switch-provider"></span>
+    </header>
     <div class="pickers">
       <div><label for="switch-model">Model</label><select id="switch-model"></select></div>
       <div><label for="switch-effort">Effort</label><select id="switch-effort"></select></div>
     </div>
-    <p class="sheet-note">Takes effect from the next turn. Another harness needs a new session.</p>
+    <button type="button" id="switch-new">New session with another harness ↗</button>
     <div class="sheet-actions">
-      <button type="button" id="switch-new" class="btn">New session…</button>
-      <span class="grow"></span>
       <button type="button" id="switch-cancel" class="btn">Cancel</button>
       <button id="switch-go" class="btn primary">Apply</button>
     </div>

@@ -12,8 +12,8 @@ export const MOBILE_VIEWPORT = {width: 390, height: 844};
 // Route every request inside Playwright. No listening port or live relay.
 export async function createBrowserHarness() {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
-  async function openApp({viewport = DESKTOP_VIEWPORT, relay = new FakeRelay()} = {}) {
-    const page = await browser.newPage({viewport});
+  async function openApp({viewport = DESKTOP_VIEWPORT, hasTouch = false, relay = new FakeRelay()} = {}) {
+    const page = await browser.newPage({viewport, hasTouch, isMobile: hasTouch});
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", err => errors.push(err.message));

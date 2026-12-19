@@ -248,7 +248,6 @@ function settleButton(row) {
   const button = el("button", "settle-btn");
   button.type = "button";
   button.dataset.action = on ? "settle" : "restore";
-  if (on && !(kindOf(row) in URGENT)) button.dataset.ready = "true";
   button.setAttribute("aria-label", on ? "Settle session" : "Bring back session");
   button.title = on ? "Settle" : "Bring back";
   button.append(svgIcon(on ? "i-check" : "i-undo"));
@@ -280,15 +279,16 @@ function rowNode({row, project, projectLabel, depth, kidCount, unfolded, context
   node.title = `${row.title || "Untitled session"} · ${project} · ${status}`;
   node.append(dot(row));
   if (depth === 0) {
-    const body = el("div", "row-body");
-    const top = el("div", "row-top");
+    const body = el("button", "row-body");
+    const top = el("span", "row-top");
     if (isPinned("session", row.id)) top.append(el("span", "pin", "📌"));
-    top.append(el("button", "row-title", row.title || "Untitled session"));
-    const sub = el("div", "row-sub");
+    top.append(el("span", "row-title", row.title || "Untitled session"));
+    const sub = el("span", "row-sub");
+    if (row.activity) sub.classList.add("has-activity");
     sub.append(el("span", "row-project", projectLabel));
-    sub.append(el("span", "sep", "·"), el("span", "row-state", isSettled(row) && !settledView ? "Settled" : status));
+    sub.append(el("span", "row-state", isSettled(row) && !settledView ? "Settled" : status));
     const when = ago(row.last_time);
-    if (when) sub.append(el("span", "sep", "·"), el("span", "row-time", when));
+    if (when) sub.append(el("span", "row-time", when));
     body.append(top, sub);
     node.append(body);
     if (kidCount) node.append(foldButton(row, kidCount, unfolded));
@@ -300,9 +300,10 @@ function rowNode({row, project, projectLabel, depth, kidCount, unfolded, context
     node.append(el("span", "row-time", ago(row.last_time)));
   }
   node.onclick = () => visit(row.id);
-  node.addEventListener("contextmenu", () => rowActions(row));
+  const showActions = () => rowActions(row, project + " · " + status);
+  node.addEventListener("contextmenu", showActions);
   const on = !isSettled(row);
-  return swipeable(node, {label: on ? "Settle" : "Bring back", act: () => settle(row.id, on), hold: () => rowActions(row)});
+  return swipeable(node, {label: on ? "Settle" : "Bring back", act: () => settle(row.id, on), hold: showActions});
 }
 
 /* Settling: hiding a thread in Settled until brought back, as the board's
@@ -319,10 +320,10 @@ async function settle(id, on) {
 }
 
 // Holding a row (or right-clicking it): its actions.
-function rowActions(row) {
+function rowActions(row, detail) {
   const on = !isSettled(row);
   const pin = isPinned("session", row.id);
-  actions(row.title || "Untitled session", null, [
+  actions(row.title || "Untitled session", detail, [
     ["Rename", () => openRename(row)],
     [pin ? "Unpin" : "Pin", () => { togglePin("session", row.id); drawList(); }],
     [on ? "Settle" : "Bring back", () => settle(row.id, on), true],
@@ -486,8 +487,13 @@ function drawMeta() {
   if (row) {
     const [word] = stateOf(row);
     const status = outstanding && row.key === "completed" ? "Turn completed" : word;
-    meta.push(dot(row), el("span", null, row.activity ? `${status}: ${row.activity}` : status));
-    if (outstanding) meta.push(el("span", "sep", "·"), el("span", null, `${outstanding} subagent${outstanding === 1 ? "" : "s"} pending`));
+    const state = el("span", null, status);
+    if (row.activity) {
+      state.title = row.activity;
+      state.append(el("span", "detail", ": " + row.activity));
+    }
+    meta.push(dot(row), state);
+    if (outstanding) meta.push(el("span", "sep", "·"), el("span", "pending-count", `${outstanding} subagent${outstanding === 1 ? "" : "s"} pending`));
     if (row.parent) {
       const parent = rows.get(row.parent);
       const link = el("button", "parent", `↑ ${parent ? parent.title || "parent" : "parent"}`);
@@ -791,7 +797,19 @@ function restorePosition(top) {
 }
 let pinned = true;
 scroller.addEventListener("scroll", () => { pinned = nearBottom(); }, {passive: true});
-addEventListener("resize", () => { if (open && pinned) toEnd(); });
+function followLatest() { if (open && pinned) toEnd(); }
+addEventListener("resize", followLatest);
+scroller.addEventListener("load", followLatest, true);
+scroller.addEventListener("loadedmetadata", followLatest, true);
+// A taller composer can cover the latest reply without resizing the window.
+// Only follow the bottom if the reader was there before the resize.
+let previousHeight = scroller.clientHeight;
+new ResizeObserver(() => {
+  const height = scroller.clientHeight;
+  if (open && height < previousHeight &&
+      scroller.scrollHeight - previousHeight - scroller.scrollTop <= 2) toEnd();
+  previousHeight = height;
+}).observe(scroller);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   client.wake();
