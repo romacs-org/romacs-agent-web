@@ -1,5 +1,6 @@
+import {emacsTrim, emacsTrimRight, exceedsWidth, truncateToWidth} from "./text-width.js";
 // Port of romacs-agent-rows.el (and fallback in romacs-agent-log.el) to pure ES module.
-// No dependencies, no DOM; plain strings with faces stripped.
+// Plain strings with faces stripped.
 
 const GLYPHS = Object.freeze({
   tool: "\u00B7",          // ·
@@ -63,86 +64,8 @@ function get(table, key) {
   return v === undefined ? null : v;
 }
 
-function emacsTrim(text) {
-  return text.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, "");
-}
-
-function emacsTrimRight(text) {
-  return text.replace(/[ \t\n\r]+$/g, "");
-}
-
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
-function isZeroWidth(cp) {
-  return (
-    cp === 0x200B || cp === 0x200C || cp === 0x200D || cp === 0xFEFF ||
-    (cp >= 0x0300 && cp <= 0x036F) ||
-    (cp >= 0x1AB0 && cp <= 0x1AFF) ||
-    (cp >= 0x1DC0 && cp <= 0x1DFF) ||
-    (cp >= 0x20D0 && cp <= 0x20FF) ||
-    (cp >= 0xFE00 && cp <= 0xFE0F) ||
-    (cp >= 0xFE20 && cp <= 0xFE2F) ||
-    (cp >= 0xE0100 && cp <= 0xE01EF)
-  );
-}
-
-function isWideChar(cp) {
-  return (
-    cp >= 0x1100 && (
-      cp <= 0x115F ||
-      cp === 0x2329 || cp === 0x232A ||
-      (cp >= 0x2E80 && cp <= 0x303E) ||
-      (cp >= 0x3040 && cp <= 0xA4CF) ||
-      (cp >= 0xAC00 && cp <= 0xD7A3) ||
-      (cp >= 0xF900 && cp <= 0xFAFF) ||
-      (cp >= 0xFE10 && cp <= 0xFE19) ||
-      (cp >= 0xFE30 && cp <= 0xFE6F) ||
-      (cp >= 0xFF00 && cp <= 0xFF60) ||
-      (cp >= 0xFFE0 && cp <= 0xFFE6) ||
-      (cp >= 0x1F300 && cp <= 0x1FAFF) ||
-      (cp >= 0x20000 && cp <= 0x3FFFD)
-    )
-  );
-}
-
-function charWidth(cp) {
-  if (cp === 0x09) return 8;
-  if (cp < 0x20 || cp === 0x7F) return 2; // Emacs ^X control char display width
-  if (isZeroWidth(cp)) return 0;
-  if (isWideChar(cp)) return 2;
-  return 1;
-}
-
-function stringWidth(str) {
-  let width = 0;
-  for (const ch of str) {
-    width += charWidth(ch.codePointAt(0));
-  }
-  return width;
-}
-
-function truncateToWidth(str, endColumn, ellipsis = "\u2026") {
-  const strWidth = stringWidth(str);
-  if (strWidth <= endColumn) return str;
-  const ellipsisWidth = ellipsis ? stringWidth(ellipsis) : 0;
-  let target = endColumn;
-  let suffix = "";
-  if (endColumn < strWidth && strWidth > ellipsisWidth) {
-    target = endColumn - ellipsisWidth;
-    suffix = ellipsis;
-  }
-  let col = 0;
-  let out = "";
-  for (const ch of str) {
-    if (col >= target) break;
-    const w = charWidth(ch.codePointAt(0));
-    if (col + w > target) break;
-    col += w;
-    out += ch;
-  }
-  return out + suffix;
 }
 
 function readableP(text) {
@@ -464,7 +387,7 @@ function rowsCommand(command) {
 function rowsShell(input) {
   const command = rowsCommand(get(input, "command"));
   const described = field(input, "description");
-  const body = (described !== null && stringWidth(command) > 60) ? firstLine(described) : command;
+  const body = (described !== null && exceedsWidth(command, 60)) ? firstLine(described) : command;
   return `${GLYPHS.shell} ${body}`;
 }
 
@@ -774,7 +697,7 @@ function fallbackRow(shortName, input) {
   const described = field(input, "description");
   const raw = described !== null ? described : rowsBrief(input);
   const firstSeg = raw.split("\n")[0];
-  const brief = truncateToWidth(firstSeg, 48, "\u2026");
+  const brief = truncateToWidth(firstSeg, 48);
   if (brief === "") return `${GLYPHS.tool} ${shortName}`;
   if (described !== null) return `${GLYPHS.tool} ${shortName} ${brief}`;
   return `${GLYPHS.tool} ${shortName}(${brief})`;
