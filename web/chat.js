@@ -5,7 +5,7 @@ import {copyButton} from "./clipboard.js";
 // (romacs-agent-log.el, `romacs-agent-log-draw`).  History and live events
 // go through the same `draw`, in seq order.
 
-import {renderMarkdown} from "./markdown.js";
+import {renderMarkdown, updateMarkdown} from "./markdown.js";
 import {toolRow, toolEnded} from "./rows.js";
 import {imageThumb, mediaCard} from "./images.js";
 import {extractPromptMedia, normalizeAttachments, promptMediaSummary} from "./media.js";
@@ -269,7 +269,12 @@ export class Chat {
     this.dirty.delete(stream);
     const body = stream.entry.querySelector(".body");
     if (stream.kind === "thinking") body.textContent = stream.text.trim();
-    else body.replaceChildren(renderMarkdown(stream.text, {streaming}));
+    else if (streaming) stream.cursor = updateMarkdown(body, stream.text, stream.cursor);
+    else {
+      // The final pass also mounts any media deferred while streaming.
+      stream.cursor = undefined;
+      body.replaceChildren(renderMarkdown(stream.text));
+    }
   }
 
   tool(event) {

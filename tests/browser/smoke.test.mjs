@@ -60,6 +60,34 @@ describe("romacs-agent-web browser smoke tests", () => {
     app.assertNoErrors();
   });
 
+  it("keeps stable Markdown blocks while matching a full parse at every split", async t => {
+    const app = await harness.openApp();
+    t.after(app.close);
+    const result = await app.page.evaluate(async () => {
+      const {renderMarkdown, updateMarkdown} = await import("/markdown.js");
+      const source = [
+        "# Title", "", "Intro", "A | B", "--- | ---", "1 | 2", "",
+        "- task", "  - subtask", "", "  continued", "", "- more", "",
+        "> quote", "> body", "", "```js", "a", "", "# literal", "```",
+        "", "![image](/tmp/test.png)", "", "**done**",
+      ].join("\r\n");
+      const body = document.createElement("div");
+      const oracle = document.createElement("div");
+      let cursor, first;
+      for (let i = 1; i <= source.length; i++) {
+        const text = source.slice(0, i);
+        cursor = updateMarkdown(body, text, cursor);
+        oracle.replaceChildren(renderMarkdown(text, {streaming: true}));
+        if (body.innerHTML !== oracle.innerHTML) return "Mismatch at " + i;
+        if (cursor.kept) first ??= body.firstChild;
+        if (first && body.firstChild !== first) return "Rebuilt heading at " + i;
+      }
+      return first?.textContent;
+    });
+    assert.equal(result, "Title");
+    app.assertNoErrors();
+  });
+
   it("keeps activity keyboard focus across text packets and shows the next worker update", async t => {
     const app = await harness.openApp();
     t.after(app.close);

@@ -18,6 +18,28 @@ export function renderMarkdown(text, {streaming = false} = {}) {
   return frag;
 }
 
+// A block boundary is stable once its first two lines are complete. The
+// second line matters because it can turn a paragraph into a table. Let
+// the same parser decide boundaries for lists, fences and nested blocks.
+export function updateMarkdown(body, text, {offset = 0, kept = 0} = {}) {
+  const tail = text.slice(offset);
+  const lines = tail.split(/\r\n?|\n/);
+  const fragment = document.createDocumentFragment();
+  let restart = 0, stable = 0;
+  parseBlocks(true, lines, fragment, 0, i => {
+    if (i + 2 < lines.length) {
+      restart = i;
+      stable = fragment.childNodes.length;
+    }
+  });
+  while (body.childNodes.length > kept) body.lastChild.remove();
+  body.append(fragment);
+
+  const breaks = /\r\n?|\n/g;
+  for (let i = 0; i < restart; i++) breaks.exec(tail);
+  return {offset: offset + breaks.lastIndex, kept: kept + stable};
+}
+
 function countRun(str, i, ch) {
   let n = 0;
   while (i + n < str.length && str[i + n] === ch) n++;
@@ -124,11 +146,12 @@ function isBlockStart(lines, i) {
     /^ {0,3}>/.test(line) || !!isTableStart(lines, i) || !!(li && li.indent <= 3);
 }
 
-function parseBlocks(streaming, lines, parent, depth) {
+function parseBlocks(streaming, lines, parent, depth, onBlock) {
   for (let i = 0; i < lines.length; ) {
     const line = lines[i];
     if (/^\s*$/.test(line)) { i++; continue; }
 
+    onBlock?.(i);
     const fence = matchFenceOpen(line);
     if (fence) {
       const codeLines = [];
