@@ -1,8 +1,6 @@
+import {$, el} from "./dom.js";
 import {composerTray, messageParts} from "./attachments.js";
-// A new session as t3code's draft thread: "What should we work on in
-// PROJECT?" over a composer whose chip chooses the model.  The first message
-// starts the session (agents/start).  Its text and choice survive a refresh
-// (drafts.js) until the session starts.
+// A new session starts with the first message. Keep the draft until agents/start succeeds.
 
 import {cached, save} from "./cache.js";
 import {fillProviders, fillModels, fillEfforts, linkPickers, modelLabel} from "./models.js";
@@ -20,15 +18,7 @@ export function matchProjects(projects, query, isPinned = () => false) {
     .sort((a, b) => isPinned(b) - isPinned(a) || (b.last_time || 0) - (a.last_time || 0));
 }
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
-}
-
 export function makeDraft({client, isPinned, notice, started}) {
-  const $ = id => document.getElementById(id);
   let projects = [];
   let loading = false, sending = false;
   let revision = 0;

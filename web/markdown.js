@@ -1,3 +1,4 @@
+import {el} from "./dom.js";
 import {copyButton} from "./clipboard.js";
 import {localMediaFromUrl, mediaCard} from "./images.js";
 // Streaming-safe Markdown renderer returning plain semantic DOM nodes.
@@ -14,13 +15,6 @@ export function renderMarkdown(text, {streaming = false} = {}) {
   if (text == null || text === "") return frag;
   parseBlocks(streaming, String(text).replace(/\r\n?/g, "\n").split("\n"), frag, 0);
   return frag;
-}
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 function countRun(str, i, ch) {

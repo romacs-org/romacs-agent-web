@@ -1,3 +1,4 @@
+import {el} from "./dom.js";
 // Media attachment helpers: pure path/type classification & URL encoding for
 // images (PNG/JPEG/WebP/GIF via /image?path=) and audio/video (WAV/MP3/OGG/
 // M4A/MP4/WebM via /media?path=), upload via POST /upload, inline/card players,
@@ -254,13 +255,6 @@ export async function uploadMedia(file, {signal} = {}) {
 }
 
 export const uploadImage = uploadMedia;
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
-}
 
 export function openLightbox(url, caption) {
   const box = document.getElementById("lightbox");

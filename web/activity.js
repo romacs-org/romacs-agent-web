@@ -1,19 +1,12 @@
+import {el} from "./dom.js";
 import {watchWorkflows} from "./workflows.js";
 import {isLive, stateOf} from "./list.js";
 
-function element(tag, style, text) {
-  const node = document.createElement(tag);
-  node.className = style;
-  if (text) node.textContent = text;
-  if (tag === "button") node.type = "button";
-  return node;
-}
-
 function worker({kind, title, activity, action, urgent}) {
-  const node = element(action ? "button" : "div", "worker " + kind);
-  node.append(element("span", urgent ? "slot you" : "slot working", urgent ? "◆" : "●"));
-  if (kind === "thread") node.append(element("span", "icon-romacs", "◈"));
-  node.append(element("span", "name", title), element("span", "doing", activity));
+  const node = el(action ? "button" : "div", "worker " + kind);
+  node.append(el("span", urgent ? "slot you" : "slot working", urgent ? "◆" : "●"));
+  if (kind === "thread") node.append(el("span", "icon-romacs", "◈"));
+  node.append(el("span", "name", title), el("span", "doing", activity));
   node.title = title + " · " + activity;
   if (action) node.onclick = action;
   return node;
@@ -21,7 +14,7 @@ function worker({kind, title, activity, action, urgent}) {
 
 function section(label, items, folded, key) {
   const shut = folded.has(key);
-  const head = element("button", "activity-head", label + (shut ? " ▸" : " ▾"));
+  const head = el("button", "activity-head", label + (shut ? " ▸" : " ▾"));
   head.setAttribute("aria-expanded", String(!shut));
   head.onclick = () => {
     if (folded.has(key)) folded.delete(key); else folded.add(key);
@@ -39,7 +32,7 @@ function section(label, items, folded, key) {
 function workflowNodes(runs, folded) {
   return runs.flatMap(run => {
     const label = `Workflow · ${run.workers.length} pending · ${run.finished}/${run.total} finished`;
-    if (!run.workers.length) return [element("div", "activity-head", label)];
+    if (!run.workers.length) return [el("div", "activity-head", label)];
     const items = run.workers.map(w => worker({
       kind: "workflow", title: w.title,
       activity: [w.phase, w.activity, w.updated].filter(Boolean).join(" · ") || "Pending",
@@ -50,9 +43,9 @@ function workflowNodes(runs, folded) {
 
 export function activityPanel(root, {visit, jump, ago, onCount}) {
   const folded = new Set();
-  const native = element("div", "native");
-  const workflows = element("div", "workflows");
-  const toggle = element("button", "activity-toggle");
+  const native = el("div", "native");
+  const workflows = el("div", "workflows");
+  const toggle = el("button", "activity-toggle");
   toggle.setAttribute("aria-expanded", "false");
   toggle.onclick = () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
   root.replaceChildren(toggle, native, workflows);
@@ -74,7 +67,7 @@ export function activityPanel(root, {visit, jump, ago, onCount}) {
     summarize();
     onCount(groups?.reduce((count, run) => count + run.workers.length, 0) || 0);
     if (groups) workflows.replaceChildren(...workflowNodes(groups, folded));
-    else workflows.replaceChildren(element("div", "activity-head", "Workflow data unavailable"));
+    else workflows.replaceChildren(el("div", "activity-head", "Workflow data unavailable"));
   });
 
   return function render(session, rows) {

@@ -1,3 +1,5 @@
+import {$, el} from "./dom.js";
+import {makeBoard, ago, dot} from "./board.js";
 import {initCommands} from "./commands.js";
 import {composerTray, messageParts} from "./attachments.js";
 import {readDraft, writeDraft, clearDraft} from "./drafts.js";
@@ -10,41 +12,16 @@ import {pasteText} from "./clipboard.js";
 
 import {cached, save} from "./cache.js";
 import {connect, uuid} from "./protocol.js";
-import {URGENT, stateOf, kindOf, isSettled, buildListView} from "./list.js";
+import {stateOf, kindOf, isSettled} from "./list.js";
 import {Chat} from "./chat.js";
 import {toolRow} from "./rows.js";
 import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from "./models.js";
-import {swipeable, whenStill} from "./swipe.js";
+import {whenStill} from "./swipe.js";
 import {pinned as isPinned, togglePin} from "./pins.js";
 import {makeDraft} from "./draft.js";
 import {Session} from "./session.js";
 import {activityPanel} from "./activity.js";
 import {initLightbox} from "./images.js";
-
-const $ = id => document.getElementById(id);
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (tag === "button") node.type = "button";
-  if (text != null) node.textContent = text;
-  return node;
-}
-
-function ago(t) {
-  if (!t) return "";
-  const s = Math.max(0, Date.now() / 1000 - t);
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
-  return new Date(t * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
-}
-
-function dot(row) {
-  const node = el("span", "dot");
-  node.dataset.kind = kindOf(row);
-  return node;
-}
 
 /* State */
 const rows = new Map();          // id -> row
@@ -154,63 +131,20 @@ function errorBox(headline, detail, onRetry) {
   box.append(el("p", null, headline));
   if (detail) box.append(el("p", "empty-detail", detail));
   const retry = el("button", "btn", "Retry");
-  retry.type = "button";
   retry.onclick = onRetry;
   box.append(retry);
   return box;
 }
 
-function emptyListNode(settledCount = 0) {
-  if (list.status === "error" && !rows.size) return errorBox("Could not load sessions.", list.error, () => watch());
-  if (list.status === "loading" && !rows.size) return el("p", "empty", "Loading sessions…");
-  if (query) return el("p", "empty", "No matching sessions.");
-  if (settledView) return el("p", "empty", "Nothing is settled.");
-  return el("p", "empty", settledCount ? "All settled." : "No sessions.");
-}
-
-function drawTallies(counts) {
-  const nodes = [];
-  if (!settledView && !query) {
-    for (const kind of Object.keys(URGENT)) {
-      const count = counts[kind];
-      if (!count) continue;
-      const mark = el("span", "dot");
-      mark.dataset.kind = kind;
-      const tally = el("span", "tally", String(count));
-      tally.prepend(mark);
-      nodes.push(tally);
-    }
-  }
-  $("list-tallies").replaceChildren(...nodes);
-}
-
-function paintList() {
-  const view = buildListView(rows, {query, settledView, isPinned, isOpen});
-  finished = view.finished;
-  const nodes = view.items.map(item => rowNode(item));
-  if (!nodes.length) nodes.push(emptyListNode(view.settledCount));
-  const focused = document.activeElement;
-  const rowId = focused?.closest("#rows .row")?.dataset.id;
-  $("rows").replaceChildren(...nodes);
-  if (rowId && focused.classList.length) {
-    const row = document.querySelector(`#rows .row[data-id="${CSS.escape(rowId)}"]`);
-    row?.querySelector("." + focused.classList[0])?.focus({preventScroll: true});
-  }
-  $("list-label").textContent = settledView ? "Settled" : "Sessions";
-  drawTallies(view.counts);
-  $("settled").textContent = settledView ? "‹ Active" : `Settled ${view.settledCount}`;
-  $("settled").hidden = !settledView && !view.settledCount;
-  $("settle-finished").textContent = `Settle ${finished.length}`;
-  $("settle-finished").hidden = !finished.length || list.status !== "ready";
-}
-
-/* Folds: as the user left a thread, else shut.  (The board opens one
-   while a thread under it works; on a phone a campaign's hundred workers
-   would bury the list, and the parent's dot already says it.) */
-const folds = new Map();  // id -> true (open) or false (closed)
-const isOpen = (row, kids) => kids.length > 0 && (folds.get(row.id) ?? false);
+const sessionBoard = makeBoard($("rows"), {visit, settle, rowActions, redraw: drawList, isPinned});
 
 let finished = [];
+function paintList() {
+  finished = sessionBoard.render(rows, {query, settledView, current: open?.id, ready: list.status === "ready"});
+  if (rows.size) return;
+  if (list.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", list.error, watch));
+  if (list.status === "loading") $("rows").replaceChildren(el("p", "empty", "Loading sessions…"));
+}
 
 function settleFinished() {
   const sweep = finished.slice();
@@ -233,77 +167,6 @@ function toggleSettled() {
   settledView = true;
   drawList();
   scrollTo(0, 0);
-}
-
-function svgIcon(id) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  use.setAttribute("href", `#${id}`);
-  svg.append(use);
-  return svg;
-}
-
-function settleButton(row) {
-  const on = !isSettled(row);
-  const button = el("button", "settle-btn");
-  button.type = "button";
-  button.dataset.action = on ? "settle" : "restore";
-  button.setAttribute("aria-label", on ? "Settle session" : "Bring back session");
-  button.title = on ? "Settle" : "Bring back";
-  button.append(svgIcon(on ? "i-check" : "i-undo"));
-  button.onclick = event => { event.stopPropagation(); settle(row.id, on); };
-  return button;
-}
-
-function foldButton(row, kids, unfolded) {
-  const toggle = el("button", "count", `${unfolded ? "▾" : "▸"} ⑂ ${kids}`);
-  toggle.type = "button";
-  toggle.setAttribute("aria-expanded", String(unfolded));
-  toggle.setAttribute("aria-label", `${unfolded ? "Hide" : "Show"} ${kids} threads`);
-  toggle.onclick = event => {
-    event.stopPropagation();
-    folds.set(row.id, !unfolded);
-    drawList();
-  };
-  return toggle;
-}
-
-function rowNode({row, project, projectLabel, depth, kidCount, unfolded, context}) {
-  const node = el("div", depth ? "row child" : "row todo");
-  node.dataset.id = row.id;
-  node.style.setProperty("--depth", depth);
-  if (open && open.id === row.id) node.setAttribute("aria-current", "true");
-  if (context || kindOf(row) === "idle") node.classList.add("quiet");
-  const [word] = stateOf(row);
-  const status = row.activity ? `${word}: ${row.activity}` : word;
-  node.title = `${row.title || "Untitled session"} · ${project} · ${status}`;
-  node.append(dot(row));
-  if (depth === 0) {
-    const body = el("button", "row-body");
-    const top = el("span", "row-top");
-    if (isPinned("session", row.id)) top.append(el("span", "pin", "📌"));
-    top.append(el("span", "row-title", row.title || "Untitled session"));
-    const sub = el("span", "row-sub");
-    if (row.activity) sub.classList.add("has-activity");
-    sub.append(el("span", "row-project", projectLabel));
-    sub.append(el("span", "row-state", isSettled(row) && !settledView ? "Settled" : status));
-    const when = ago(row.last_time);
-    if (when) sub.append(el("span", "row-time", when));
-    body.append(top, sub);
-    node.append(body);
-    if (kidCount) node.append(foldButton(row, kidCount, unfolded));
-    if (!context) node.append(settleButton(row));
-  } else {
-    if (isPinned("session", row.id)) node.append(el("span", "pin", "📌"));
-    node.append(el("button", "row-title", row.title || "Untitled session"));
-    if (kidCount) node.append(foldButton(row, kidCount, unfolded));
-    node.append(el("span", "row-time", ago(row.last_time)));
-  }
-  node.onclick = () => visit(row.id);
-  const showActions = () => rowActions(row, project + " · " + status);
-  node.addEventListener("contextmenu", showActions);
-  const on = !isSettled(row);
-  return swipeable(node, {label: on ? "Settle" : "Bring back", act: () => settle(row.id, on), hold: showActions});
 }
 
 /* Settling: hiding a thread in Settled until brought back, as the board's
@@ -548,7 +411,10 @@ function sessionChanged(change, events) {
     case "events": {
       const pinned = nearBottom();
       for (const event of events) chat.draw(event);
-      renderActivity(open, rows);
+      // Streaming text changes neither the worker roster nor its jump targets.
+      if (events.some(e => e.type !== "delta" && e.type !== "thinking" && e.type !== "tool-output")) {
+        renderActivity(open, rows);
+      }
       if (pinned) toEnd();
       return;
     }
@@ -812,14 +678,11 @@ new ResizeObserver(() => {
 }).observe(scroller);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
+  sessionBoard.refreshTimes();
   client.wake();
   if (list.status === "error") watch();
 });
-setInterval(() => { if (!document.hidden) for (const node of document.querySelectorAll(".row-time")) {
-  const id = node.closest(".row")?.dataset.id;
-  const row = id && rows.get(id);
-  if (row) node.textContent = ago(row.last_time);
-} }, 30000);
+setInterval(() => { if (!document.hidden) sessionBoard.refreshTimes(); }, 30000);
 
 // The arrow goes to the board, back past every session opened since.
 const toBoard = () => {

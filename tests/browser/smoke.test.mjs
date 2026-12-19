@@ -39,6 +39,47 @@ describe("romacs-agent-web browser smoke tests", () => {
     app.assertNoErrors();
   });
 
+  it("preserves unaffected board controls while updating order and project labels", async t => {
+    const app = await harness.openApp();
+    t.after(app.close);
+    const {page, relay} = app;
+    const fold = page.locator('.row[data-id="sess-claude"] .count');
+    await fold.focus();
+    const before = await fold.elementHandle();
+    relay.pushRowChange("sess-done", {key: "approval", title: "Check changes"});
+    await page.locator(".row-title", {hasText: "Check changes"}).waitFor();
+    assert.ok(await before.evaluate(node => node === document.activeElement));
+    assert.deepEqual(await page.locator("#rows .row-title").allTextContents(), ["Check changes", "Audit routing"]);
+
+    // Changing another row's path can change this row's label, too.
+    relay.pushRowChange("sess-done", {cwd: "/work/alpha"});
+    await page.locator('.row[data-id="sess-claude"] .row-project', {hasText: "demo/alpha"}).waitFor();
+    assert.ok(await fold.evaluate(node => node === document.activeElement));
+    await page.keyboard.press("Enter");
+    await page.locator('.row[data-id="sess-child"]').waitFor();
+    app.assertNoErrors();
+  });
+
+  it("keeps activity keyboard focus across text packets and shows the next worker update", async t => {
+    const app = await harness.openApp();
+    t.after(app.close);
+    const {page, relay} = app;
+    await page.click('.row[data-id="sess-claude"] .row-body');
+    await page.locator(".worker.workflow").waitFor();
+    const head = page.locator(".native .activity-head").first();
+    await head.focus();
+    for (const text of ["Streaming ", "without ", "churn"]) {
+      relay.pushEvent("sess-claude", [{type: "delta", text}]);
+    }
+    await page.locator("#events .entry.text", {hasText: "Streaming without churn"}).waitFor();
+    assert.ok(await head.evaluate(node => node === document.activeElement));
+    relay.pushEvent("sess-claude", [
+      {type: "task", id: "agent-1", state: "progress", subagent: true, activity: "Inspecting fixtures"},
+    ]);
+    await page.locator(".worker.subagent", {hasText: "Inspecting fixtures"}).waitFor();
+    app.assertNoErrors();
+  });
+
   it("desktop board lists active rows, folds children, searches, and settles sessions", async () => {
     const app = await harness.openApp({viewport: DESKTOP_VIEWPORT});
     const {page, relay} = app;

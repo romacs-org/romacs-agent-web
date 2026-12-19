@@ -1,3 +1,4 @@
+import {el} from "./dom.js";
 import {copyButton} from "./clipboard.js";
 // The chat: draws a session's events as the Romacs agent chat buffer does
 // (romacs-agent-log.el, `romacs-agent-log-draw`).  History and live events
@@ -14,13 +15,6 @@ const G = {
 const OUTPUT_LINES = 5;
 const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
 const QUIET_STATUS = new Set(["requesting", "selection armed"]);
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
-}
 
 const clock = time => time ? new Date(time * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false}) : null;
 const lastLines = (text, n) => text.replace(/\n+$/, "").split("\n").slice(-n).join("\n");
