@@ -137,22 +137,14 @@ button:disabled { opacity: 0.42; cursor: default; }
   color: var(--primary-foreground);
 }
 
-/* Romacs R mark (romacs-ui-mark) */
 .brand-mark {
-  display: grid; place-items: center;
-  width: 1.375rem; height: 1.375rem;
+  display: block; flex: none;
+  width: 1.75rem; height: 1.75rem;
   border-radius: var(--radius-band);
-  border: 1px solid color-mix(in srgb, var(--primary) 55%, var(--border-strong));
-  background: color-mix(in srgb, var(--primary) 16%, var(--card));
-  color: var(--warning);
-  font: 700 0.75rem/1 var(--font-mono);
-  letter-spacing: -0.02em;
 }
 .brand-mark.big {
-  width: 2.75rem; height: 2.75rem;
+  width: 3.5rem; height: 3.5rem;
   border-radius: var(--radius);
-  font-size: 1.25rem;
-  box-shadow: 0 0 24px -6px color-mix(in srgb, var(--primary) 35%, transparent);
 }
 
 /* State marks (romacs-agent-ui-marks.el): shape + hue differentiate every state */
