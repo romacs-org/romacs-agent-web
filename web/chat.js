@@ -1,3 +1,4 @@
+import {appendOutput, OUTPUT_LINES} from "./output.js";
 import {el} from "./dom.js";
 import {copyButton} from "./clipboard.js";
 // The chat: draws a session's events as the Romacs agent chat buffer does
@@ -12,12 +13,10 @@ const G = {
   turnEnd: "✻", asks: "⚠", allowed: "✓", denied: "✗", plan: "📋", rolledBack: "↶",
   otherBar: "┃", from: "←", image: "▣",
 };
-const OUTPUT_LINES = 5;
 const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
 const QUIET_STATUS = new Set(["requesting", "selection armed"]);
 
 const clock = time => time ? new Date(time * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false}) : null;
-const lastLines = (text, n) => text.replace(/\n+$/, "").split("\n").slice(-n).join("\n");
 const json = value => typeof value === "string" ? value : JSON.stringify(value, null, 2);
 
 // Fill a tool's call row: its glyph, then the row, then what the call
@@ -297,13 +296,14 @@ export class Chat {
     if (event.input) call.input = event.input;
     call.output = event.output ?? "";
     call.ended = true;
+    call.preview = null;
     call.entry.classList.remove("running");
     if (call.live) { call.live.remove(); call.live = null; }
     if (event.state === "failed") {
       call.entry.classList.add("failed");
       fillRow(call.rowNode, toolRow(call.name, call.input));
       const why = String(call.output).replace(/<\/?tool_use_error>/g, "").trim();
-      call.entry.insertBefore(el("pre", "output", `${G.output} ${lastLines(why, OUTPUT_LINES)}`), call.under);
+      call.entry.insertBefore(el("pre", "output", `${G.output} ${appendOutput(null, why).text}`), call.under);
     } else {
       const ended = toolEnded(call.name, call.input, call.row, call.output, event.state);
       if (ended) fillRow(call.rowNode, ended, call.row);
@@ -326,14 +326,14 @@ export class Chat {
   toolOutput(event) {
     const call = this.calls.get(event.id);
     if (!call || !event.text) return;
-    call.streamed = (call.streamed || "") + event.text;
+    call.preview = appendOutput(call.preview, event.text);
     if (!call.live) {
       call.live = el("pre", "live");
       call.entry.classList.add("running");
       call.entry.insertBefore(call.live, call.under);
     }
-    const lines = call.streamed.split("\n").length;
-    call.live.textContent = `${G.running} running: ${lines} line${lines === 1 ? "" : "s"} so far\n${lastLines(call.streamed, OUTPUT_LINES)}`;
+    const lines = call.preview.count;
+    call.live.textContent = `${G.running} running: ${lines} line${lines === 1 ? "" : "s"} so far\n${call.preview.text}`;
   }
 
   // What work under a call says of itself (a subagent, a background job).
