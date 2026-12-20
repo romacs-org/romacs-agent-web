@@ -189,12 +189,8 @@ export function initCompletion({input, client, context, picker, skill, notice}) 
   }
 
   input.addEventListener("input", event => {
-    if (event === inserted) return;
-    if (event.isComposing) invalidate();
-    else begin();
+    if (event !== inserted) begin();
   });
-  input.addEventListener("compositionstart", invalidate);
-  input.addEventListener("compositionend", () => begin());
   input.addEventListener("blur", invalidate);
   input.addEventListener("selectionchange", () => { if (active) current(active); });
   input.addEventListener("keydown", event => {

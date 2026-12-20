@@ -38,6 +38,34 @@ describe("composer completion", {timeout: 60000}, () => {
   }
 
   for (const draft of [false, true]) {
+    it(`filters skills during predictive typing in the ${draft ? "draft" : "thread"}`, async t => {
+      const {page, input, option, requests} = await open(t, ({query}, reply) =>
+        reply(choices({text: "$review-loop", description: query || "All skills"})), draft, true);
+      await page.setViewportSize({width: 390, height: 510});
+      const keyboard = await page.context().newCDPSession(page);
+      const suffix = draft ? "\nlater" : "";
+      await input.fill(suffix);
+      await input.press("Control+Home");
+      await page.keyboard.insertText("$");
+      await option("All skills").waitFor();
+      for (const text of ["re", "review"]) {
+        await keyboard.send("Input.imeSetComposition", {
+          text, selectionStart: text.length, selectionEnd: text.length,
+        });
+        await page.getByText(text, {exact: true}).waitFor();
+        assert.equal(requests().at(-1).query, text);
+      }
+      await page.clock.install();
+      const count = requests().length;
+      await option("$review-loop").tap();
+      const accepted = "$review-loop" + (suffix ? "" : " ");
+      assert.equal(await input.inputValue(), accepted + suffix);
+      await page.clock.runFor(250);
+      assert.equal(requests().length, count);
+      await keyboard.send("Input.imeSetComposition", {text: "next", selectionStart: 4, selectionEnd: 4});
+      assert.equal(await input.inputValue(), accepted + "next" + suffix);
+    });
+
     it(`keeps mobile skill results readable and stable in the ${draft ? "draft" : "thread"}`, async t => {
       const pending = Promise.withResolvers();
       const description = "Review Emacs Lisp against the conventions of the local Emacs checkout. ".repeat(3);
