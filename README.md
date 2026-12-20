@@ -24,5 +24,3 @@ Open the web app on your phone over Tailscale to pick up the same sessions.
 - Tap **M-x** to switch sessions, change models or start a new chat.
 
 Inspired by [T3 Code](https://t3.codes/).
-
-[GPL-3.0-or-later](./LICENSE)
