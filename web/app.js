@@ -3,7 +3,7 @@ import {makeBoard, ago, dot} from "./board.js";
 import {initCommands} from "./commands.js";
 import {initCompletion} from "./completion.js";
 import {composerTray, messageParts} from "./attachments.js";
-import {readDraft, writeDraft, clearDraft, draftSkills, rememberSkill} from "./drafts.js";
+import {readDraft, writeDraft, clearDraft, draftSkills, retainedSkills} from "./drafts.js";
 import {initQuote} from "./quote.js";
 import {notice} from "./notice.js";
 import {pasteText} from "./clipboard.js";
@@ -40,6 +40,7 @@ const renderActivity = activityPanel($("activity"), {
   visit, ago, jump: id => chat.jump(id),
   onCount(count) { outstanding = count; drawMeta(); },
 });
+let selectedSkills = [];
 let canComplete = false;
 const client = connect({onWelcome: welcome, onNotify: notify, onState: connectionState});
 
@@ -284,6 +285,7 @@ async function follow(id, retry = true) {
   if (!previous) {
     leaveSession();
     $("message").value = readDraft(id);
+    selectedSkills = draftSkills(id, $("message").value);
   }
   const saved = recent.get(id);
   const session = new Session(id, rows.get(id), (change, events) => {
@@ -480,7 +482,9 @@ function composerCompletion(prefix, tray, target, effort) {
       return {...session, pickers, hasNativeImages: uploading || !!images, appendsText: uploading || !!text};
     },
     skill(name) {
-      if (!prefix && open) rememberSkill(open.id, field("message").value, name);
+      if (prefix || !open || selectedSkills.includes(name)) return;
+      selectedSkills = [...selectedSkills, name];
+      writeDraft(open.id, field("message").value, selectedSkills);
     },
     picker(name) {
       if (name === "attach") field("attach").click();
@@ -543,7 +547,7 @@ async function submit(mode = "now") {
   $("send").disabled = true;
   try {
     const params = {id: open.id, mode, draftId: draft.id, ...messageParts(text, paths)};
-    const skills = draftSkills(open.id, text);
+    const skills = retainedSkills(selectedSkills, text);
     if (canComplete && composerRow?.harness !== "codex" && skills.length) {
       const session = open;
       await prepareSkills(session, skills);
@@ -553,7 +557,10 @@ async function submit(mode = "now") {
     if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
       clearDraft(params.id, text);
       if (open?.id !== params.id) return;
-      if ($("message").value === text) $("message").value = "";
+      if ($("message").value === text) {
+        $("message").value = "";
+        selectedSkills = [];
+      }
       if (open.draft !== draft) return;
       tray.removeSent(paths);
       open.draft = null;
@@ -729,7 +736,10 @@ for (const type of ["pointerup", "pointerleave", "pointercancel"]) send.addEvent
 send.addEventListener("click", event => { if (held) { event.preventDefault(); held = false; } });
 send.addEventListener("contextmenu", event => event.preventDefault());
 $("message").oninput = () => {
-  if (open) writeDraft(open.id, $("message").value);
+  if (open) {
+    selectedSkills = retainedSkills(selectedSkills, $("message").value);
+    writeDraft(open.id, $("message").value, selectedSkills);
+  }
   drawComposer();
 };
 initQuote();

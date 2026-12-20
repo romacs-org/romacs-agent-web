@@ -23,6 +23,16 @@ for (const name of ["$3d-art", "$-tool"]) {
     await page.reload();
     await page.waitForSelector("#message");
     assert.equal(await page.inputValue("#message"), `Use ${name} `);
+    if (name === "$-tool") {
+      const popup = page.waitForEvent("popup");
+      await page.evaluate(() => { window.open("about:blank"); });
+      const other = await popup;
+      await other.evaluate(() => {
+        localStorage.setItem("romacs-draft:id:sess-claude", "Ordinary text");
+        localStorage.removeItem("romacs-skills:sess-claude");
+      });
+      await other.close();
+    }
     const before = relay.calls("agents/complete").length;
     pending = true;
     await page.click("#send");
