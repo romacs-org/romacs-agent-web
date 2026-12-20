@@ -1,3 +1,4 @@
+import {finishLaunch} from "./launch.js";
 import {$, el} from "./dom.js";
 import {makeBoard, ago, dot} from "./board.js";
 import {initCommands} from "./commands.js";
@@ -46,6 +47,7 @@ const client = connect({onWelcome: welcome, onNotify: notify, onState: connectio
 
 function connectionState(state, err) {
   if (state === "closed" || state === "failed") {
+    finishLaunch();
     canComplete = false;
     invalidate();
     newChat.invalidate();
@@ -149,6 +151,7 @@ const sessionBoard = makeBoard($("rows"), {visit, settle, rowActions, redraw: dr
 
 let finished = [];
 function paintList() {
+  if (rows.size || list.status !== "loading") finishLaunch();
   finished = sessionBoard.render(rows, {query, settledView, current: open?.id, ready: list.status === "ready"});
   if (rows.size) return;
   if (list.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", list.error, watch));

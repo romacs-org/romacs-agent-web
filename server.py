@@ -39,6 +39,7 @@ TYPES = {
     ".webmanifest": "application/manifest+json; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".frag": "text/plain; charset=utf-8",
 }
 
 detect_image_type = media.detect_image_type

@@ -382,3 +382,15 @@ body:not([data-view="draft"]) #draft { display: none; }
     transition-duration: 0.01ms !important;
   }
 }
+
+#launch {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: black;
+}
+#launch img { width: min(38vmin, 12rem); }
+#launch canvas { width: min(88vmin, 28rem); }

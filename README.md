@@ -1,20 +1,37 @@
-# romacs-agent-web
+<p align="center">
+  <a href="https://romacs.org/"><img src="https://raw.githubusercontent.com/romacs-org/.github/main/profile/romacs.svg" width="200" alt="Romacs"></a>
+</p>
 
-Romacs agents on the go.  The goal is to follow, answer and start your
-Romacs agent sessions from a phone or any browser, away from the editor.
+<h1 align="center">Romacs Server</h1>
 
-It mirrors the Romacs agent chat: live streaming text, thinking, tool
-calls, subagents and child threads, approvals, and the composer.  It
-speaks the Romacs agents protocol (`romacs-agents/1`,
-`doc/agent-protocol.org` in Romacs) directly from the browser, reached
-over your Tailscale network.
+<p align="center">Your Romacs agents on your phone.</p>
+
+<p align="center"><a href="#setup"><strong>Setup</strong></a> · <a href="https://romacs.org/">Romacs</a> · <a href="https://romacs.org/about">About</a> · <a href="#commands-and-media">Commands</a> · <a href="#how-it-fits-together">How it works</a></p>
+
+[![Mobile views of the Romacs session board, a live agent conversation and the M-x command picker](mobile.png)](mobile.png)
+
+Inspired by [T3 Code](https://github.com/pingdotgg/t3code). The main goal
+is to make [Romacs](https://romacs.org/) agent sessions usable on mobile.
+Start a session at your desk, answer a question from your phone and pick
+up where you left off when you get back.
+
+From left to right, the screenshot shows a few sample sessions.
+
+- The board puts questions and approval requests at the top.
+- Tap a session to follow the reply, check on subagents or send a message.
+- Tap **M-x** to switch sessions, change models or start a new chat.
+
+## How it fits together
+
+Your agents run on the machine running Romacs. The browser connects over
+your Tailscale network and speaks the
+[Romacs agents protocol](https://github.com/romacs-org/romacs/blob/master/doc/agent-protocol.org)
+(`romacs-agents/1`) directly.
 
 ```
 phone ──https──▶ tailscale serve ──▶ server.py ──/agents──▶ romacs-relay ──▶ Romacs agents service
                                         └── static files (web/)
 ```
-
-## How it fits together
 
 The server uses the Python standard library. The browser loads ES modules
 directly from `web/`. There is no build step.

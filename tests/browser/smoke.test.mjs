@@ -21,6 +21,21 @@ describe("romacs-agent-web browser smoke tests", () => {
     await harness?.close();
   });
 
+  it("dismisses the launch on the first board and skips WebGL for reduced motion", async t => {
+    const app = await harness.openApp({viewport: MOBILE_VIEWPORT, hasTouch: true});
+    t.after(app.close);
+    const {page} = app;
+    await page.locator("#launch").waitFor({state: "detached"});
+    await page.emulateMedia({reducedMotion: "reduce"});
+    const requests = [];
+    page.on("request", request => requests.push(new URL(request.url()).pathname));
+    await page.reload();
+    await page.locator("#rows .row").first().waitFor();
+    assert.equal(await page.locator("#launch").count(), 0);
+    assert.ok(!requests.includes("/field.png") && !requests.includes("/landing.frag"));
+    app.assertNoErrors();
+  });
+
   it("shows session details on a narrow board without opening the thread on release", async t => {
     const app = await harness.openApp({viewport: {width: 320, height: 568}, hasTouch: true});
     t.after(app.close);
