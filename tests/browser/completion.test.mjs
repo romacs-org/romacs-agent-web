@@ -62,6 +62,32 @@ describe("composer completion", {timeout: 60000}, () => {
     assert.equal(await input.inputValue(), "Use $rewrite ");
   });
 
+  it("completes a digit-leading skill", async t => {
+    const {input, option, requests} = await open(t, (_, reply) => reply(choices({text: "$3d-art"})));
+    await input.fill("Use $3");
+    await option("$3d-art").click();
+    assert.equal(requests()[0].query, "3");
+    assert.equal(await input.inputValue(), "Use $3d-art ");
+  });
+
+  for (const suffix of ["", " later"]) {
+    it(`continues directory completion ${suffix ? "before existing text" : "at draft end"}`, async t => {
+      const {page, input, option, requests} = await open(t, ({query}, reply) =>
+        reply(choices({text: query === "notes/" ? "@notes/todo" : "@notes/"})));
+      await input.fill(suffix);
+      await input.press("Control+Home");
+      await page.keyboard.insertText("Read @n");
+      await option("@notes/").waitFor();
+      await input.press("Tab");
+      assert.equal(await input.inputValue(), "Read @notes/" + suffix);
+      assert.equal(await input.evaluate(node => node.selectionEnd), "Read @notes/".length);
+      await option("@notes/todo").waitFor();
+      assert.deepEqual(requests().map(p => p.query), ["n", "notes/"]);
+      await input.press("Enter");
+      assert.equal(await input.inputValue(), "Read @notes/todo" + (suffix || " "));
+    });
+  }
+
   it("accepts once before a newline and leaves the next Enter alone", async t => {
     const {page, input, option, requests} = await open(t, (_, reply) =>
       reply(choices({text: "$review"})));

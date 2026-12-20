@@ -20,7 +20,7 @@ export function completionToken(value, end) {
       hasDirective: /^\/(?:contact |settle[ \t]*$)/m.test(before),
     });
   } else if (trigger === "$") {
-    if (query && !/^[\p{L}_][\p{L}\p{N}_.:-]*$/u.test(query)) return null;
+    if (query && !/^[\p{L}\p{N}_][\p{L}\p{N}_.:-]*$/u.test(query)) return null;
   } else if (trigger === "#") {
     if (!/^[\p{L}\p{N}_-]*$/u.test(query)) return null;
   } else if (trigger !== "@") return null;
@@ -137,10 +137,11 @@ export function initCompletion({input, client, context, picker, notice}) {
     }
     if (input.maxLength >= 0 && value.length - (end - start) + text.length > input.maxLength) {
       notice("Completion exceeds the message limit");
-      return;
+      return false;
     }
     input.setRangeText(text, start, end, "end");
     input.dispatchEvent(inserted);
+    return true;
   }
 
   function accept(state, item) {
@@ -155,7 +156,10 @@ export function initCompletion({input, client, context, picker, notice}) {
       invalidate();
       active = {...state, items: [], deadline: Date.now() + 5000};
       request(active, {resolve: item.ref});
-    } else if (!item.picker) replace(state, item.text, true);
+    } else if (!item.picker) {
+      const directory = item.text.startsWith("@") && item.text.endsWith("/");
+      if (replace(state, item.text, !directory) && directory) begin();
+    }
   }
 
   input.addEventListener("input", event => {

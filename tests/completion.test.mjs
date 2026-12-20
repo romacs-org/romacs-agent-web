@@ -5,11 +5,11 @@ import {completionParams, completionToken} from "../web/completion.js";
 const token = (text, after = "") => completionToken(text + after, text.length);
 
 test("only whole words ending at the caret trigger completion", () => {
-  for (const text of ["", "me@mail", "foo/", " /help", "x /help", "/a/b", "$5", "#a.b", "##"]) {
+  for (const text of ["", "me@mail", "foo/", " /help", "x /help", "/a/b", "$-tool", "$.tool", "$:tool", "#a.b", "##"]) {
     assert.equal(token(text), null, text);
   }
   assert.equal(token("@file", ".js"), null);
-  for (const word of ["$","$_tool:v2.0-a", "#", "#issue_2", "@", "@lib/foo.js"]) {
+  for (const word of ["$", "$3", "$3d-art", "$_tool:v2.0-a", "#", "#issue_2", "@", "@lib/foo.js"]) {
     assert.deepEqual(token("😀 " + word, "\nnext"), {
       start: 3, end: 3 + word.length, params: {trigger: word[0], query: word.slice(1)},
     });
