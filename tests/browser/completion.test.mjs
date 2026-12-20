@@ -10,9 +10,9 @@ describe("composer completion", {timeout: 60000}, () => {
   before(async () => { harness = await createBrowserHarness(); });
   after(async () => harness?.close());
 
-  async function open(t, complete, draft = false) {
+  async function open(t, complete, draft = false, mobile = draft) {
     const relay = new FakeRelay(undefined, {complete});
-    const app = await harness.openApp(draft ? {relay, viewport: MOBILE_VIEWPORT, hasTouch: true} : {relay});
+    const app = await harness.openApp(mobile ? {relay, viewport: MOBILE_VIEWPORT, hasTouch: true} : {relay});
     t.after(app.close);
     const {page} = app;
     if (draft) {
@@ -36,6 +36,60 @@ describe("composer completion", {timeout: 60000}, () => {
       requests: () => relay.calls("agents/complete").map(call => call.params),
     };
   }
+
+  for (const draft of [false, true]) {
+    it(`keeps mobile skill results readable and stable in the ${draft ? "draft" : "thread"}`, async t => {
+      const pending = Promise.withResolvers();
+      const description = "Review Emacs Lisp against the conventions of the local Emacs checkout. ".repeat(3);
+      const {page, input, option} = await open(t, ({query}, reply) => {
+        if (query === "em") return pending.resolve(reply);
+        reply(choices({text: "$emacs-lisp-development", description},
+          {text: "$emacs-lisp-review", description}, {text: "$emacs-ui"}));
+      }, draft, true);
+      await page.setViewportSize({width: 360, height: 480});
+      const before = await input.boundingBox();
+      await input.fill("$e");
+      const first = option("$emacs-lisp-development");
+      await first.waitFor();
+      const name = first.locator("span").first();
+      assert.ok(await name.evaluate(node => node.scrollWidth <= node.clientWidth &&
+        node.offsetHeight < 30), "the skill name fits on one line");
+      const row = await first.boundingBox();
+      assert.ok(row.height >= 44 && row.height <= 68, "compact touch target");
+      assert.ok(row.y >= 0 && row.y + row.height <= 480);
+      assert.deepEqual(await input.boundingBox(), before);
+      await page.keyboard.insertText("m");
+      const reply = await pending.promise;
+      assert.ok(await first.isVisible());
+      assert.deepEqual(await input.boundingBox(), before);
+      await page.touchscreen.tap(row.x + 30, row.y + 20);
+      assert.equal(await input.inputValue(), "$em");
+      reply(choices({text: "$emacs-lisp-review", description}));
+      await first.waitFor({state: "hidden"});
+      await option("$emacs-lisp-review").tap();
+      assert.equal(await input.inputValue(), "$emacs-lisp-review ");
+      assert.ok(await input.evaluate(node => document.activeElement === node));
+    });
+  }
+
+  it("keeps the first result below the header in a tall draft and scrolls keyboard choices", async t => {
+    const items = Array.from({length: 12}, (_, i) => ({text: "$example-" + i}));
+    const {page, input, option} = await open(t, (_, reply) => reply(choices(...items)), true);
+    await page.setViewportSize({width: 390, height: 320});
+    await input.fill("line\n".repeat(30) + "$");
+    const first = option("$example-0");
+    await first.waitFor();
+    await page.locator(".draft-center").evaluate(node => { node.scrollTop = node.scrollHeight; });
+    const header = await page.locator("#draft header").boundingBox();
+    assert.ok((await first.boundingBox()).y >= header.y + header.height);
+    await input.press("ArrowUp");
+    const last = await option("$example-11").boundingBox();
+    const menu = page.locator("#draft .completion");
+    const bounds = await menu.boundingBox();
+    assert.ok(last.y + last.height <= bounds.y + bounds.height);
+    await page.keyboard.insertText("e");
+    await page.waitForFunction(() => document.querySelector("#draft .completion").scrollTop === 0);
+  });
 
   it("keeps normal keyboard sending on older services", async t => {
     const {page, input, relay, requests} = await open(t);

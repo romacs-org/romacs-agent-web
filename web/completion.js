@@ -59,6 +59,7 @@ export function initCompletion({input, client, context, picker, skill, notice}) 
     clearTimeout(timer);
     active = null;
     menu.hidden = true;
+    list.removeAttribute("aria-busy");
     list.replaceChildren();
     status.textContent = "";
     input.removeAttribute("aria-activedescendant");
@@ -72,19 +73,24 @@ export function initCompletion({input, client, context, picker, skill, notice}) 
     return false;
   }
 
-  function select(index) {
+  function select(index, reveal = true) {
     const rows = list.children;
     if (rows[selected]) rows[selected].ariaSelected = "false";
     selected = (index + rows.length) % rows.length;
     const row = rows[selected];
     row.ariaSelected = "true";
     input.setAttribute("aria-activedescendant", row.id);
-    row.scrollIntoView({block: "nearest"});
+    if (reveal) {
+      const top = row.getBoundingClientRect().top - menu.getBoundingClientRect().top - menu.clientTop;
+      if (top < 0) menu.scrollTop += top;
+      else if (top + row.offsetHeight > menu.clientHeight) menu.scrollTop += top + row.offsetHeight - menu.clientHeight;
+    }
   }
 
   function render(state, items, message) {
     const previous = state.items?.[selected]?.text;
     state.items = items;
+    list.removeAttribute("aria-busy");
     list.replaceChildren(...items.map((item, index) => {
       const row = el("div", "completion-row");
       row.id = list.id + "-" + index;
@@ -95,8 +101,11 @@ export function initCompletion({input, client, context, picker, skill, notice}) 
     }));
     status.textContent = message;
     menu.hidden = !items.length && !message;
-    if (items.length) select(Math.max(0, items.findIndex(item => item.text === previous)));
-    else input.removeAttribute("aria-activedescendant");
+    if (previous === undefined) menu.scrollTop = 0;
+    if (items.length) {
+      const next = Math.max(0, items.findIndex(item => item.text === previous));
+      select(next, previous !== undefined && next !== selected);
+    } else input.removeAttribute("aria-activedescendant");
   }
 
   async function request(state, action = {}, delay = 150) {
@@ -125,13 +134,21 @@ export function initCompletion({input, client, context, picker, skill, notice}) 
   }
 
   function begin(fetch = false, directory = active?.directory) {
-    invalidate();
-    if (input.selectionStart !== input.selectionEnd) return;
+    if (input.selectionStart !== input.selectionEnd) return invalidate();
     const token = completionToken(input.value, input.selectionEnd, directory);
     const scope = token && context();
-    if (!scope) return;
-    const state = active = {...token, value: input.value, params: completionParams(scope, token),
+    if (!scope) return invalidate();
+    const state = {...token, value: input.value, params: completionParams(scope, token),
       key: JSON.stringify(scope), deadline: Date.now() + 15000};
+    if (list.childElementCount && active?.start === state.start && active.params.trigger === state.params.trigger &&
+        active.key === state.key) {
+      // Keep the previous rows painted, but only the new state can accept a choice.
+      clearTimeout(timer);
+      status.textContent = "";
+      list.setAttribute("aria-busy", "true");
+      input.removeAttribute("aria-activedescendant");
+    } else invalidate();
+    active = state;
     if (fetch) request(state, {fetch: true});
     else timer = setTimeout(() => request(state), 100);
   }
