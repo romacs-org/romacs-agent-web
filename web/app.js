@@ -505,6 +505,20 @@ function drawComposer() {
   $("send").setAttribute("aria-label", stop ? "Interrupt the turn" : "Send");
 }
 
+// A restored draft has its text but the new peer has no skill inventory.
+async function prepareSkills(session) {
+  const params = {id: session.id, trigger: "$", query: ""};
+  const deadline = Date.now() + 15000;
+  for (let delay = 150; open === session; delay = Math.min(1200, delay * 2)) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error("Skill discovery timed out");
+    const result = await client.request("agents/complete", params, Math.min(5000, remaining));
+    if (result.error) throw new Error(result.error);
+    if (!result.pending) return;
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
+}
+
 async function submit(mode = "now") {
   if (!open || open.draft?.sending || tray.uploading()) return;
   const text = $("message").value;
@@ -520,6 +534,11 @@ async function submit(mode = "now") {
   $("send").disabled = true;
   try {
     const params = {id: open.id, mode, draftId: draft.id, ...messageParts(text, paths)};
+    if (canComplete && composerRow?.harness !== "codex" && /(?:^|\s)\$[\p{L}\p{N}_]/u.test(text)) {
+      const session = open;
+      await prepareSkills(session);
+      if (open !== session || open.draft !== draft) return;
+    }
     const result = await client.command("agents/send", params);
     if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
       clearDraft(params.id, text);
