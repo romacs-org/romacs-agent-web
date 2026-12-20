@@ -1,13 +1,18 @@
 import {el} from "./dom.js";
 
 // Match the composer's complete word at point, keeping UTF-16 offsets local.
-export function completionToken(value, end) {
+export function completionToken(value, end, directory) {
   if (end < value.length && !/[ \t\n]/.test(value[end])) return null;
   let start = end;
   while (start && !/[ \t\n]/.test(value[start - 1])) {
     start--;
     if (end - start > 1024) return null;
   }
+  // Only an accepted directory can extend the current word across spaces.
+  const slashEnd = directory && directory.start + directory.text.length;
+  const continuing = directory && start <= slashEnd && slashEnd <= end &&
+    value.startsWith(directory.text, directory.start);
+  if (continuing) start = directory.start;
   const word = value.slice(start, end);
   if (!word || [...word].length > 512) return null;
   const trigger = word[0], query = word.slice(1);
@@ -24,7 +29,9 @@ export function completionToken(value, end) {
   } else if (trigger === "#") {
     if (!/^[\p{L}\p{N}_-]*$/u.test(query)) return null;
   } else if (trigger !== "@") return null;
-  return {start, end, params};
+  const token = {start, end, params};
+  if (continuing) token.directory = directory;
+  return token;
 }
 
 export function completionParams(context, token) {
@@ -117,10 +124,10 @@ export function initCompletion({input, client, context, picker, notice}) {
     }
   }
 
-  function begin(fetch = false) {
+  function begin(fetch = false, directory = active?.directory) {
     invalidate();
     if (input.selectionStart !== input.selectionEnd) return;
-    const token = completionToken(input.value, input.selectionEnd);
+    const token = completionToken(input.value, input.selectionEnd, directory);
     const scope = token && context();
     if (!scope) return;
     const state = active = {...token, value: input.value, params: completionParams(scope, token),
@@ -158,7 +165,9 @@ export function initCompletion({input, client, context, picker, notice}) {
       request(active, {resolve: item.ref});
     } else if (!item.picker) {
       const directory = item.text.startsWith("@") && item.text.endsWith("/");
-      if (replace(state, item.text, !directory) && directory) begin();
+      if (replace(state, item.text, !directory) && directory) {
+        begin(false, {start: state.start, text: item.text});
+      }
     }
   }
 

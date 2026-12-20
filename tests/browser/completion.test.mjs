@@ -88,6 +88,36 @@ describe("composer completion", {timeout: 60000}, () => {
     });
   }
 
+  it("keeps a spaced directory through typing before existing text", async t => {
+    const {page, input, option, requests} = await open(t, ({query}, reply) =>
+      reply(choices({text: query === "M" ? "@My Notes/" :
+        query === "My Notes/" ? "@My Notes/index" : "@My Notes/todo"})));
+    await input.fill(" later");
+    await input.press("Control+Home");
+    await page.keyboard.insertText("Read @M");
+    await option("@My Notes/").click();
+    await option("@My Notes/index").waitFor();
+    await page.keyboard.type("to");
+    await option("@My Notes/todo").waitFor();
+    assert.deepEqual(requests().map(p => p.query), ["M", "My Notes/", "My Notes/to"]);
+    await input.press("Tab");
+    assert.equal(await input.inputValue(), "Read @My Notes/todo later");
+  });
+
+  it("forgets a spaced directory on Escape", async t => {
+    const {page, input, option, requests} = await open(t, ({query}, reply) =>
+      reply(choices({text: query === "M" ? "@My Notes/" : "@My Notes/todo"})));
+    await input.fill("@M");
+    await option("@My Notes/").click();
+    await option("@My Notes/todo").waitFor();
+    await page.clock.install();
+    await input.press("Escape");
+    await input.press("t");
+    await page.clock.runFor(500);
+    assert.deepEqual(requests().map(p => p.query), ["M", "My Notes/"]);
+    assert.equal(await input.inputValue(), "@My Notes/t");
+  });
+
   it("accepts once before a newline and leaves the next Enter alone", async t => {
     const {page, input, option, requests} = await open(t, (_, reply) =>
       reply(choices({text: "$review"})));
