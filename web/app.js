@@ -3,7 +3,7 @@ import {makeBoard, ago, dot} from "./board.js";
 import {initCommands} from "./commands.js";
 import {initCompletion} from "./completion.js";
 import {composerTray, messageParts} from "./attachments.js";
-import {readDraft, writeDraft, clearDraft} from "./drafts.js";
+import {readDraft, writeDraft, clearDraft, draftSkills, rememberSkill} from "./drafts.js";
 import {initQuote} from "./quote.js";
 import {notice} from "./notice.js";
 import {pasteText} from "./clipboard.js";
@@ -479,6 +479,9 @@ function composerCompletion(prefix, tray, target, effort) {
       const uploading = tray.uploading();
       return {...session, pickers, hasNativeImages: uploading || !!images, appendsText: uploading || !!text};
     },
+    skill(name) {
+      if (!prefix && open) rememberSkill(open.id, field("message").value, name);
+    },
     picker(name) {
       if (name === "attach") field("attach").click();
       if (name === "model" || name === "effort") {
@@ -506,16 +509,22 @@ function drawComposer() {
 }
 
 // A restored draft has its text but the new peer has no skill inventory.
-async function prepareSkills(session) {
-  const params = {id: session.id, trigger: "$", query: ""};
+async function prepareSkills(session, names) {
   const deadline = Date.now() + 15000;
-  for (let delay = 150; open === session; delay = Math.min(1200, delay * 2)) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) throw new Error("Skill discovery timed out");
-    const result = await client.request("agents/complete", params, Math.min(5000, remaining));
-    if (result.error) throw new Error(result.error);
-    if (!result.pending) return;
-    await new Promise(resolve => setTimeout(resolve, delay));
+  for (const name of names) {
+    const params = {id: session.id, trigger: "$", query: name.slice(1)};
+    for (let delay = 150; ; delay = Math.min(1200, delay * 2)) {
+      if (open !== session) return;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error("Skill discovery timed out");
+      const result = await client.request("agents/complete", params, Math.min(5000, remaining));
+      if (result.error) throw new Error(result.error);
+      if (!result.pending) {
+        if (!result.items.some(item => item.text === name)) throw new Error("Skill unavailable: " + name);
+        break;
+      }
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
   }
 }
 
@@ -534,9 +543,10 @@ async function submit(mode = "now") {
   $("send").disabled = true;
   try {
     const params = {id: open.id, mode, draftId: draft.id, ...messageParts(text, paths)};
-    if (canComplete && composerRow?.harness !== "codex" && /(?:^|\s)\$[\p{L}\p{N}_]/u.test(text)) {
+    const skills = draftSkills(open.id, text);
+    if (canComplete && composerRow?.harness !== "codex" && skills.length) {
       const session = open;
-      await prepareSkills(session);
+      await prepareSkills(session, skills);
       if (open !== session || open.draft !== draft) return;
     }
     const result = await client.command("agents/send", params);

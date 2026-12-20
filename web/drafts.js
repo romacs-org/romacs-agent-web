@@ -42,15 +42,38 @@ export function readDraft(id) {
   return get(keyOf(id)) || "";
 }
 
+const skillsKey = id => "romacs-skills:" + id;
+
+export function draftSkills(id, text) {
+  const saved = get(skillsKey(id));
+  if (!saved) return [];
+  const words = new Set();
+  for (const word of text.split(/[ \t\r\n]+/)) {
+    if (!word.startsWith("$")) continue;
+    words.add(word);
+    words.add(word.replace(/[\]),.!?;:]+$/, ""));
+  }
+  return saved.split(" ").filter(name => words.has(name));
+}
+
+export function rememberSkill(id, text, name) {
+  const names = new Set(draftSkills(id, text));
+  names.add(name);
+  put(skillsKey(id), [...names].join(" "));
+}
+
 // Returns false when only memory holds it.
 export function writeDraft(id, text) {
+  if (id != null && get(skillsKey(id))) {
+    put(skillsKey(id), draftSkills(id, text).join(" ") || null);
+  }
   return put(keyOf(id), text ? String(text) : null);
 }
 
 // After SENTTEXT went: drop the draft unless it has been edited since.
 export function clearDraft(id, sentText) {
   const key = keyOf(id);
-  if ((get(key) || "") === (sentText || "")) put(key, null);
+  if ((get(key) || "") === (sentText || "")) writeDraft(id, "");
 }
 
 export function readChoice() {

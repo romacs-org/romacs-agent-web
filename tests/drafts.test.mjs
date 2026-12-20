@@ -110,3 +110,18 @@ test("a late send cannot delete a newer draft from another tab", async () => {
   first.clearDraft("a", "sending");
   assert.equal((await reload()).readDraft("a"), "next");
 });
+
+test("selected skills survive reload and disappear on edit or send", async () => {
+  backing.clear();
+  let drafts = await reload();
+  drafts.writeDraft("a", "$-tool ");
+  drafts.rememberSkill("a", "$-tool ", "$-tool");
+  drafts = await reload();
+  drafts.writeDraft("a", "$-tool, $3d");
+  drafts.rememberSkill("a", "$-tool, $3d", "$3d");
+  assert.deepEqual(drafts.draftSkills("a", "$-tool, $3d"), ["$-tool", "$3d"]);
+  drafts.writeDraft("a", "$3d");
+  assert.deepEqual(drafts.draftSkills("a", "$-tool $3d"), ["$3d"]);
+  drafts.clearDraft("a", "$3d");
+  assert.deepEqual(drafts.draftSkills("a", "$3d"), []);
+});

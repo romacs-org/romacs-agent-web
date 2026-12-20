@@ -39,7 +39,7 @@ export function completionParams(context, token) {
   return {...(token.params.trigger === "/" ? context : target), ...token.params};
 }
 
-export function initCompletion({input, client, context, picker, notice}) {
+export function initCompletion({input, client, context, picker, skill, notice}) {
   const menu = el("div", "completion");
   const list = el("div"), status = el("div", "completion-status");
   list.id = input.id + "-options";
@@ -165,9 +165,9 @@ export function initCompletion({input, client, context, picker, notice}) {
       request(active, {resolve: item.ref});
     } else if (!item.picker) {
       const directory = item.text.startsWith("@") && item.text.endsWith("/");
-      if (replace(state, item.text, !directory) && directory) {
-        begin(false, {start: state.start, text: item.text});
-      }
+      if (!replace(state, item.text, !directory)) return;
+      if (state.params.trigger === "$") skill?.(item.text);
+      if (directory) begin(false, {start: state.start, text: item.text});
     }
   }
 
