@@ -19,10 +19,12 @@ export const isLive = row => {
   return kind === "you" || kind === "working";
 };
 export const projectOf = row => (row.cwd || "~").replace(/\/+$/, "").replace(/^\/home\/[^/]+/, "~") || "/";
+const asks = row => kindOf(row) === "you";
 export const isFinished = (row, isPinned) => !(kindOf(row) in URGENT) && !isSettled(row) && !isPinned("session", row.id);
 
 export function projectLabels(rows) {
-  const paths = new Set(rows.map(projectOf));
+  // Thousands of rows share far fewer directories.
+  const paths = new Set([...new Set(rows.map(row => row.cwd))].map(cwd => projectOf({cwd})));
   const bases = new Map();
   for (const path of paths) {
     const base = path.split("/").filter(Boolean).pop() || path;
@@ -38,10 +40,14 @@ export function projectLabels(rows) {
   return labels;
 }
 
-const compareRows = isPinned => (a, b) =>
-  isPinned("session", b.id) - isPinned("session", a.id)
-  || (URGENT[kindOf(a)] ?? 9) - (URGENT[kindOf(b)] ?? 9)
-  || (b.last_time || 0) - (a.last_time || 0);
+// A session whose thread waits on you ranks with those that do.
+const compareRows = (isPinned, asking) => {
+  const rank = row => asking.get(row.id) ? URGENT.you : URGENT[kindOf(row)] ?? 9;
+  return (a, b) =>
+    isPinned("session", b.id) - isPinned("session", a.id)
+    || rank(a) - rank(b)
+    || (b.last_time || 0) - (a.last_time || 0);
+};
 
 function indexChildren(all, rowsMap) {
   const children = new Map();
@@ -53,20 +59,24 @@ function indexChildren(all, rowsMap) {
   return children;
 }
 
-function indexLiveSubtrees(all, children) {
-  const live = new Map();
+// What runs or waits below each row: whether any thread is live, and how
+// many wait on you.
+function indexSubtrees(all, children) {
+  const live = new Map(), asking = new Map();
   const check = row => {
-    if (live.has(row.id)) return live.get(row.id);
+    if (live.has(row.id)) return;
     live.set(row.id, false);
-    let has = false;
+    let has = false, count = 0;
     for (const kid of children.get(row.id) || []) {
-      if (isLive(kid) || check(kid)) has = true;
+      check(kid);
+      if (isLive(kid) || live.get(kid.id)) has = true;
+      count += asks(kid) + (asking.get(kid.id) || 0);
     }
     live.set(row.id, has);
-    return has;
+    asking.set(row.id, count);
   };
   for (const row of all) check(row);
-  return live;
+  return {live, asking};
 }
 
 function selectRoots(roots, liveUnder, {query, settledView, order}) {
@@ -89,7 +99,7 @@ function kidsOf(row, context, children, liveUnder, order) {
   return [...visible].sort(order);
 }
 
-function flattenEntry(entry, {folded, children, liveUnder, labels, order, isOpen}, out) {
+function flattenEntry(entry, {folded, children, liveUnder, asking, labels, order, isOpen}, out) {
   const seen = new Set();
   const visit = (row, depth, context) => {
     if (seen.has(row.id)) return;
@@ -97,15 +107,16 @@ function flattenEntry(entry, {folded, children, liveUnder, labels, order, isOpen
     const kids = folded ? [] : kidsOf(row, context, children, liveUnder, order);
     const unfolded = kids.length > 0 && (context || isOpen(row, kids));
     const project = projectOf(row);
-    out.push({row, project, projectLabel: labels.get(project) || project, depth, kidCount: kids.length, unfolded, context});
+    out.push({row, project, projectLabel: labels.get(project) || project, depth, kidCount: kids.length, asking: asking.get(row.id) || 0, unfolded, context});
     if (unfolded) for (const kid of kids) visit(kid, depth + 1, context && !isLive(kid));
   };
   visit(entry.row, 0, entry.context);
 }
 
-function countUrgent(entries) {
+function countUrgent(entries, asking) {
   const counts = {you: 0, failed: 0, working: 0};
   for (const {row, context} of entries) {
+    counts.you += asking.get(row.id) || 0;
     if (context) continue;
     const kind = kindOf(row);
     if (kind in counts) counts[kind]++;
@@ -113,25 +124,30 @@ function countUrgent(entries) {
   return counts;
 }
 
-export function buildListView(rowsMap, {query = "", settledView = false, isPinned = () => false, isOpen = () => false, limit = 300} = {}) {
+// Rows drawn at first, and by each "Show more".
+export const PAGE = 100;
+
+export function buildListView(rowsMap, {query = "", settledView = false, isPinned = () => false, isOpen = () => false, limit = PAGE} = {}) {
   const all = [...rowsMap.values()];
   const roots = all.filter(isRoot);
   const children = indexChildren(all, rowsMap);
-  const liveUnder = indexLiveSubtrees(all, children);
+  const {live: liveUnder, asking} = indexSubtrees(all, children);
   const labels = projectLabels(all);
-  const order = compareRows(isPinned);
+  const order = compareRows(isPinned, asking);
   const folded = Boolean(query);
-  const selected = selectRoots(roots, liveUnder, {query, settledView, order}).slice(0, limit);
+  const matched = selectRoots(roots, liveUnder, {query, settledView, order});
+  const selected = matched.slice(0, limit);
   const items = [];
-  for (const entry of selected) flattenEntry(entry, {folded, children, liveUnder, labels, order, isOpen}, items);
+  for (const entry of selected) flattenEntry(entry, {folded, children, liveUnder, asking, labels, order, isOpen}, items);
   const finished = settledView || folded
     ? []
-    : selected.filter(({row, context}) => !context && isFinished(row, isPinned)).map(({row}) => row);
+    : selected.filter(({row, context}) => !context && !asking.get(row.id) && isFinished(row, isPinned)).map(({row}) => row);
 
   return {
     items,
-    counts: countUrgent(selected),
-    activeCount: selected.length,
+    counts: countUrgent(matched, asking),
+    activeCount: matched.length,
+    more: matched.length - selected.length,
     finished,
     settledCount: roots.filter(isSettled).length,
   };

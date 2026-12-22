@@ -1,13 +1,18 @@
+import gzip
 import json
 import os
+import re
 import socket
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import quote
 
 import server
+
+server_static_file = server.static_file
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 JPG_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 12
@@ -40,6 +45,12 @@ class StaticFileTest(unittest.TestCase):
         file, mime = server.static_file("/list.js?v=1")
         self.assertEqual(file.name, "list.js")
         self.assertEqual(mime, "text/javascript; charset=utf-8")
+
+    def test_page_preloads_every_module(self):
+        page = (server.WEB / "index.html").read_text()
+        preloaded = re.findall(r'<link rel="modulepreload" href="/([^"]+)">', page)
+        scripts = re.findall(r'<script type="module" src="/([^"]+)">', page)
+        self.assertEqual(sorted(preloaded + scripts), sorted(file.name for file in server.WEB.glob("*.js")))
 
     def test_rejects_traversal_and_unknown_extensions(self):
         self.assertIsNone(server.static_file("/../server.py"))
@@ -176,6 +187,42 @@ class ServerIntegrationTest(unittest.TestCase):
         )
         self.assertTrue(ok.startswith(b"HTTP/1.0 200 "))
         self.assertIn(b"export function buildListView", ok)
+
+    def test_static_files_compress_and_revalidate(self):
+        web = Path(self.tmp.name) / "web"
+        web.mkdir()
+        script, image = web / "app.js", web / "icon.png"
+        script.write_text("export const word = 'session';\n" * 50)
+        image.write_bytes(PNG_BYTES)
+
+        def ask(name, *headers, method="GET"):
+            lines = [f"{method} /{name} HTTP/1.0", "Tailscale-User-Login: owner@example", *headers]
+            status, head, body = parse_response(send_http(self.http_sock, "\r\n".join([*lines, "", ""]).encode()))
+            fields = (line.split(": ", 1) for line in head.decode().split("\r\n")[1:])
+            return status, {name.lower(): value for name, value in fields}, body
+
+        with patch.object(server, "static_file", lambda path: server_static_file(path, web)):
+            _, plain, body = ask("app.js")
+            self.assertEqual(body, script.read_bytes())
+            self.assertNotIn("content-encoding", plain)
+
+            accept = "Accept-Encoding: gzip, br"
+            _, packed, body = ask("app.js", accept)
+            self.assertEqual(packed["content-encoding"], "gzip")
+            self.assertEqual(gzip.decompress(body), script.read_bytes())
+            self.assertEqual(packed["vary"], "Accept-Encoding")
+            self.assertNotEqual(packed["etag"], plain["etag"])
+            _, head, body = ask("app.js", accept, method="HEAD")
+            self.assertEqual((head["content-length"], body), (packed["content-length"], b""))
+
+            held = f"If-None-Match: W/{packed['etag']}"
+            status, current, body = ask("app.js", accept, held)
+            self.assertEqual((status, body, current["etag"]), (304, b"", packed["etag"]))
+            script.write_text("export const word = 'changed';\n")
+            status, _, body = ask("app.js", accept, held)
+            self.assertEqual((status, gzip.decompress(body)), (200, script.read_bytes()))
+
+            self.assertNotIn("content-encoding", ask("icon.png", accept)[1])
 
     def test_lazy_owner_lookup_fails_closed_then_caches(self):
         responses = iter([None, "owner@example"])

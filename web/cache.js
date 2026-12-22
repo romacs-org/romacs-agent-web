@@ -26,8 +26,9 @@ async function read(key) {
 }
 
 // Never keep a live connection waiting for unavailable or blocked storage.
+// A slow read still beats the full list it saves asking for, megabytes long.
 export function cached(key) {
-  return Promise.race([read(key).catch(() => null), new Promise(resolve => setTimeout(resolve, 250))]);
+  return Promise.race([read(key).catch(() => null), new Promise(resolve => setTimeout(resolve, 1000))]);
 }
 
 export async function save(key, value) {

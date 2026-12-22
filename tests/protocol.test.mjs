@@ -72,3 +72,57 @@ test("completion deadlines expire independently and release timers on reply and 
   await disconnected;
   assert.equal(clear.mock.callCount(), 2);
 });
+
+test("waking replaces a socket that says it is open but no longer answers", async t => {
+  const sockets = [], states = [];
+  globalThis.location = {protocol: "https:", host: "localhost"};
+  globalThis.WebSocket = class {
+    static OPEN = 1;
+    static CLOSED = 3;
+    constructor() { sockets.push(this); this.readyState = 1; }
+    send(data) { this.last = JSON.parse(data); }
+    refuse() { this.onmessage({data: JSON.stringify({id: this.last.id, error: {message: "No such method", data: {kind: "unknown-method"}}})}); }
+    close() { this.closed = true; }
+  };
+  const {connect} = await import("../web/protocol.js");
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const client = connect({onState: state => states.push(state), onWelcome() {}});
+
+  const answered = client.wake();
+  assert.equal(sockets[0].last.method, "agents/ping");
+  sockets[0].refuse();
+  await answered;
+  assert.equal(sockets.length, 1, "a refusal is an answer");
+
+  const lost = assert.rejects(client.request("agents/send", {}), {kind: "disconnected"});
+  const silent = client.wake();
+  t.mock.timers.tick(20000);
+  await silent;
+  await lost;
+  assert.ok(sockets[0].closed);
+  assert.deepEqual(states, ["connecting", "closed", "connecting"]);
+  t.mock.timers.tick(20000);
+  assert.equal(sockets.length, 2, "one reconnection, not one more from the retry timer");
+});
+
+test("a hello left waiting on a dropped socket leaves its successor alone", async t => {
+  const sockets = [], states = [];
+  globalThis.location = {protocol: "https:", host: "localhost"};
+  globalThis.WebSocket = class {
+    static OPEN = 1;
+    constructor() { sockets.push(this); this.readyState = 1; }
+    send() {}
+    close() { this.closed = true; }
+  };
+  const {connect} = await import("../web/protocol.js");
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const client = connect({onState: state => states.push(state), onWelcome() {}});
+  const hello = sockets[0].onopen();
+  const silent = client.wake();
+  t.mock.timers.tick(20000);
+  await silent;
+  await hello;
+  assert.equal(sockets.length, 2);
+  assert.ok(sockets[0].closed && !sockets[1].closed);
+  assert.deepEqual(states, ["connecting", "closed", "connecting"]);
+});

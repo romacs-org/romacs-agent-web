@@ -138,3 +138,26 @@ test("cyclic parent pointers do not hang or overflow", () => {
   const view = buildListView(rows);
   assert.equal(view.settledCount, 0);
 });
+
+test("a thread's question reaches the root's rank, the tally and the finished sweep", () => {
+  const rows = mapOf([
+    row("busy", {key: "working", last_time: 900}),
+    row("root", {key: "completed", last_time: 1}),
+    row("kid", {parent: "root", key: "completed"}),
+    row("grandkid", {parent: "kid", key: "question"}),
+    row("done", {key: "completed", last_time: 2}),
+  ]);
+  const view = buildListView(rows);
+  assert.deepEqual(view.items.map(({row: r, asking}) => [r.id, asking]), [["root", 1], ["busy", 0], ["done", 0]]);
+  assert.equal(view.counts.you, 1);
+  assert.deepEqual(view.finished.map(r => r.id), ["done"]);
+});
+
+test("a cut list counts every match and says how many are not shown", () => {
+  const rows = mapOf(Array.from({length: 7}, (_, i) => row(`w${i}`, {key: "working"})));
+  const view = buildListView(rows, {limit: 5});
+  assert.equal(view.items.length, 5);
+  assert.equal(view.more, 2);
+  assert.equal(view.activeCount, 7);
+  assert.equal(view.counts.working, 7);
+});

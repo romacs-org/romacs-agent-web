@@ -55,7 +55,7 @@ export function activityPanel(root, {visit, jump, ago, onCount}) {
     toggle.textContent = counts.filter(([n]) => n)
       .map(([n, name]) => n + " " + name + (n === 1 ? "" : "s")).join(" · ") || "Activity";
   }
-  let last = "";
+  let last = "", drawn = "";
   const watch = watchWorkflows(runs => {
     const groups = runs?.map(run => ({
       ...run, workers: run.workers.map(w => ({...w, updated: ago(w.updated)})),
@@ -74,6 +74,14 @@ export function activityPanel(root, {visit, jump, ago, onCount}) {
     watch(session?.row?.harness === "claude" ? session.id : null);
     const threads = session ? [...rows.values()].filter(r => r.parent === session.id && isLive(r)) : [];
     const agents = session?.running || [];
+    // Most notifications change nothing here. Rebuilding anyway would drop
+    // the focus, or the tap, a worker has.
+    const key = JSON.stringify([
+      threads.map(row => [row.id, row.title, row.activity, row.key, row.state]),
+      agents.map(agent => [agent, Boolean(jump(agent.id))]),
+    ]);
+    if (session && key === drawn) return;
+    drawn = key;
     threadCount = threads.length;
     agentCount = agents.length;
     summarize();
@@ -84,7 +92,7 @@ export function activityPanel(root, {visit, jump, ago, onCount}) {
       urgent: stateOf(row)[1] === "you", action: () => visit(row.id),
     })), folded, "threads"));
     if (agents.length) nodes.push(...section(`Subagents (${agents.length})`, agents.map(agent => worker({
-      ...agent, kind: "subagent", action: jump(agent.id),
+      ...agent, kind: "subagent", action: jump(agent.id) && (() => jump(agent.id)?.()),
     })), folded, "subagents"));
     native.replaceChildren(...nodes);
   };

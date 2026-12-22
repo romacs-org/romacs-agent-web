@@ -4,12 +4,14 @@ export function initCommands({rows, visit, board, latest}) {
   const dialog = document.getElementById("commands");
   const input = dialog.querySelector("input");
   const list = dialog.querySelector("ul");
-  let choices, selected;
+  let all, choices, selected;
 
+  // Each with the text a search matches, made once per opening.
   function commands() {
     const view = document.body.dataset.view;
     const items = [];
-    const add = (name, run, detail = "") => items.push({name, run, detail});
+    const add = (name, run, detail = "") =>
+      items.push({name, run, detail, text: (name + " " + detail).toLowerCase()});
     const click = id => () => document.getElementById(id).click();
     if (view !== "draft") add("New session", click("new"));
     if (view !== "list") {
@@ -49,10 +51,7 @@ export function initCommands({rows, visit, board, latest}) {
 
   function render() {
     const words = input.value.toLowerCase().trim().split(/\s+/);
-    choices = commands().filter(({name, detail}) => {
-      const text = (name + " " + detail).toLowerCase();
-      return words.every(word => text.includes(word));
-    }).slice(0, 60);
+    choices = all.filter(({text}) => words.every(word => text.includes(word))).slice(0, 60);
     input.setAttribute("aria-expanded", String(choices.length > 0));
     input.removeAttribute("aria-activedescendant");
     list.replaceChildren(...choices.map(({name, detail}, index) => {
@@ -77,6 +76,7 @@ export function initCommands({rows, visit, board, latest}) {
     dialog.showModal();
     input.value = "";
     input.focus();
+    all = commands();
     render();
   }
 

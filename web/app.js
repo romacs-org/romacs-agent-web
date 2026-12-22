@@ -34,7 +34,7 @@ let heldRows = null;
 let open = null;                 // the followed session
 let query = "";
 let settledView = !!(window.history.state && window.history.state.settled);  // the Settled section shows
-const chat = new Chat($("events"));
+const chat = new Chat($("events"), followLatest);
 
 let outstanding = 0;
 const renderActivity = activityPanel($("activity"), {
@@ -72,6 +72,8 @@ async function welcome(reply) {
   if (reply.server.generation !== list.generation) {
     rows.clear();
     recent.clear();
+    // Another service: what the open session holds is no base to resume from.
+    if (open) open.complete = false;
     list = {...list, status: "loading", revision: null, generation: reply.server.generation};
   }
   loadProviders(client).then(() => { if (open) drawHeader(); else newChat.drawModel(); }).catch(() => {});
@@ -105,11 +107,10 @@ async function watch() {
     for (const change of pending) {
       if (!applyChange(change)) return watch();
     }
-    // Checkpoint once per subscription, never per streaming event.
-    if (reset || reply.rows.length || reply.removed.length || pending.length) {
-      save("board", {generation: list.generation, revision: list.revision, rows: [...rows.values()]});
-    }
     drawList();
+    // Checkpoint once per subscription, never per streaming event, and after
+    // the board has painted: copying every row holds the page.
+    if (reset || reply.rows.length || reply.removed.length || pending.length) setTimeout(checkpointBoard, 300);
   } catch (err) {
     if (mine !== list.seq) return;
     heldRows = null;
@@ -118,6 +119,11 @@ async function watch() {
     if (rows.size) notice(`Could not refresh sessions: ${list.error}`);
     drawList();
   }
+}
+
+function checkpointBoard() {
+  if (list.status !== "ready") return;
+  save("board", {generation: list.generation, revision: list.revision, rows: [...rows.values()]});
 }
 
 function applyRows(changed = [], removed = []) {
@@ -165,7 +171,11 @@ function settleFinished() {
     [[`Settle ${sweep.length}`, () => settleAll(sweep), true]]);
 }
 
-async function settleAll(sweep) {
+async function settleAll(confirmed) {
+  // One that took up work or a question since the sheet opened stays.
+  paintList();
+  const eligible = new Set(finished.map(row => row.id));
+  const sweep = confirmed.filter(row => eligible.has(row.id));
   const results = await Promise.allSettled(sweep.map(row => client.command("agents/settle", {id: row.id, on: true})));
   const failed = results.filter(r => r.status === "rejected" || r.value.state !== "applied").length;
   notice(failed ? `Settled ${sweep.length - failed}; ${failed} could not be.` : `Settled ${sweep.length}.`);
@@ -285,6 +295,8 @@ addEventListener("popstate", event => {
 async function follow(id, retry = true) {
   invalidate();
   const previous = open?.id === id ? open : null;
+  // Reconnecting, keep what is read and the place in it: only news is fetched.
+  if (previous && retry) previous.remember(recent, readingPosition());
   if (!previous) {
     leaveSession();
     $("message").value = readDraft(id);
@@ -304,10 +316,10 @@ async function follow(id, retry = true) {
   drawList();
   if (!previous && saved) {
     drawTranscript(saved.history);
-    $("earlier").hidden = saved.history.from == null;
-    $("earlier").disabled = true;
+    offerEarlier(saved.history.from, false);
     restorePosition(saved.top);
   }
+  threadStatus(saved || previous?.complete ? null : el("p", "empty loading", "Loading conversation…"));
   try {
     const result = await session.start(client, previous, recent);
     if (open !== session) return;
@@ -316,9 +328,10 @@ async function follow(id, retry = true) {
       if (retry) return follow(id, false);
       throw new Error("Session history changed again. Reopen to refresh.");
     }
-    if (!previous && saved && session.reused === saved.history && session.units.length === saved.history.units.length) {
+    threadStatus(null);
+    if (saved && session.reused === saved.history && session.units.length === saved.history.units.length) {
       renderActivity(session, rows);
-      $("earlier").disabled = false;
+      offerEarlier(session.from);
       return;
     }
     const top = session.resumed ? readingPosition() : null;
@@ -326,10 +339,18 @@ async function follow(id, retry = true) {
     restorePosition(top);
   } catch (err) {
     if (open !== session) return;
-    notice(err.message);
-    const box = errorBox("Could not load session.", err.message, () => follow(id));
-    $("events").prepend(box);
+    threadStatus(errorBox("Could not load session.", err.message, () => follow(id)));
   }
+}
+
+// What the transcript waits on, or why it could not come: one at a time.
+function threadStatus(node) {
+  $("thread-status").replaceChildren(...(node ? [node] : []));
+}
+
+function offerEarlier(from, ready = true) {
+  $("earlier").hidden = from == null;
+  $("earlier").disabled = !ready;
 }
 
 async function earlier() {
@@ -352,8 +373,7 @@ function drawTranscript(history) {
 
 function redraw() {
   drawTranscript(open);
-  $("earlier").disabled = false;
-  $("earlier").hidden = open.from == null;
+  offerEarlier(open.from);
   renderActivity(open, rows);
 }
 
@@ -429,13 +449,13 @@ function sessionChanged(change, events) {
       drawPending();
       return drawQueue();
     case "events": {
-      const pinned = nearBottom();
       for (const event of events) chat.draw(event);
+      chat.paintSoon();
+      if (!pinned) $("latest").dataset.news = "true";
       // Streaming text changes neither the worker roster nor its jump targets.
       if (events.some(e => e.type !== "delta" && e.type !== "thinking" && e.type !== "tool-output")) {
         renderActivity(open, rows);
       }
-      if (pinned) toEnd();
       return;
     }
     case "row":
@@ -646,6 +666,7 @@ function leaveSession() {
   renderActivity(null, rows);
   tray.clear();
   chat.reset();
+  threadStatus(null);
 }
 
 function newSession(from) {
@@ -677,15 +698,29 @@ for (const button of document.querySelectorAll(".paste")) {
 }
 
 const scroller = $("scroller");
-const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; };
-const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
-const readingPosition = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2 ? null : scroller.scrollTop;
+const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; setPinned(true); };
+const below = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+// Null at the end, even while a hidden page has yet to scroll to it.
+const readingPosition = () => pinned ? null : scroller.scrollTop;
 function restorePosition(top) {
   scroller.scrollTop = top ?? scroller.scrollHeight;
-  pinned = nearBottom();
+  setPinned(top == null || below() <= 2);
 }
-let pinned = true;
-scroller.addEventListener("scroll", () => { pinned = nearBottom(); }, {passive: true});
+// Whether the reader is at the end, so new words keep it in view. Scrolling
+// up at all leaves it, and a reply outgrowing the last scroll does not.
+let pinned = true, lastTop = 0;
+function setPinned(on) {
+  pinned = on;
+  lastTop = scroller.scrollTop;
+  $("latest").hidden = on;
+  if (on) delete $("latest").dataset.news;
+}
+scroller.addEventListener("scroll", () => {
+  setPinned(scroller.scrollTop < lastTop ? below() <= 2 : pinned || below() < 120);
+}, {passive: true});
+// Opening a row at the end grows it past the screen: that is reading, too.
+$("events").addEventListener("click", () => setPinned(below() <= 2));
+$("latest").onclick = toEnd;
 function followLatest() { if (open && pinned) toEnd(); }
 addEventListener("resize", followLatest);
 scroller.addEventListener("load", followLatest, true);
@@ -705,6 +740,7 @@ document.addEventListener("visibilitychange", () => {
   client.wake();
   if (list.status === "error") watch();
 });
+addEventListener("online", () => client.wake());
 setInterval(() => { if (!document.hidden) sessionBoard.refreshTimes(); }, 30000);
 
 // The arrow goes to the board, back past every session opened since.

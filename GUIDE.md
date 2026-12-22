@@ -44,7 +44,9 @@ phone ──https──▶ tailscale serve ──▶ server.py ──/agents─�
 ```
 
 The server uses the Python standard library. The browser loads ES modules
-directly from `web/`. There is no build step.
+directly from `web/`. There is no build step. Text files are sent
+compressed, and a reload fetches only files that changed. `index.html`
+lists every module for preloading, so add new ones there.
 
 - `server.py` listens on `$XDG_RUNTIME_DIR/romacs-tailnet/http.sock`,
   serves the client and pipes WebSocket traffic to `romacs-relay`.
@@ -113,6 +115,7 @@ tap Quote to insert it into the draft without sending.
 Up to four recent conversation histories and reading positions stay in
 tab memory. Switching back displays the cached conversation immediately. Reopening
 requests live state and checks the history cursor before merging updates.
+A reconnection does the same, and keeps the reading position.
 Reloading the page drops these histories.
 
 ## Activity

@@ -134,6 +134,7 @@ button:disabled { opacity: 0.42; cursor: default; }
   border: 0; background: var(--cobalt);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--cobalt) 24%, transparent);
   animation: beacon 1.9s ease-in-out infinite;
+  will-change: opacity;
 }
 .dot[data-kind="you"] {
   border: 0; border-radius: 2px; transform: rotate(45deg);
@@ -145,11 +146,14 @@ button:disabled { opacity: 0.42; cursor: default; }
   box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--coral) 22%, transparent);
 }
 .dot[data-kind="done"] { border: 0; background: var(--emerald); }
-@keyframes beacon {
-  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--cobalt) 10%, transparent); opacity: 0.8; }
-}
+/* Opacity alone: a shadow would repaint the page on every frame, all day. */
+@keyframes beacon { 50% { opacity: 0.45; } }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .empty { padding: 2.5rem 1rem; text-align: center; font-size: 0.9375rem; color: var(--ink-muted); }
+.loading { animation: appear 0.2s ease 0.15s backwards; }
+@keyframes appear { from { opacity: 0; } }
 .empty-error { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; color: var(--amber); }
 .empty-detail { max-width: 24rem; color: var(--ink-muted); font-family: var(--font-mono); font-size: 0.8125rem; word-break: break-word; }
 
@@ -341,6 +345,7 @@ body:not([data-view="draft"]) #draft { display: none; }
 #notice { top: calc(env(safe-area-inset-top) + 4rem); border-color: color-mix(in srgb, var(--amber) 45%, var(--line-strong)); color: #ffd479; }
 #connection { bottom: calc(env(safe-area-inset-bottom) + 5.75rem); color: var(--ink-muted); }
 #notice:empty, #connection:empty { display: none; }
+body[data-view="list"] #connection { bottom: calc(env(safe-area-inset-bottom) + 1rem); }
 
 /* Responsive Shell Breakpoints */
 @media (max-width: 767px) {

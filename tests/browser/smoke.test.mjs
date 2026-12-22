@@ -46,7 +46,7 @@ describe("romacs-agent-web browser smoke tests", () => {
     await page.locator("#row-sheet-note").waitFor();
     await touch.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
     assert.equal(await page.textContent("#row-sheet-title"), "Audit routing");
-    assert.match(await page.textContent("#row-sheet-note"), /alpha · Working: Inspecting tests/);
+    assert.match(await page.textContent("#row-sheet-note"), /alpha · 1 thread needs you · Working: Inspecting tests/);
     await page.tap("#row-sheet-cancel");
     assert.equal(await page.getAttribute("body", "data-view"), "list");
     await page.tap('.row[data-id="sess-claude"] .row-body');
@@ -61,7 +61,7 @@ describe("romacs-agent-web browser smoke tests", () => {
     const fold = page.locator('.row[data-id="sess-claude"] .count');
     await fold.focus();
     const before = await fold.elementHandle();
-    relay.pushRowChange("sess-done", {key: "approval", title: "Check changes"});
+    relay.pushRowChange("sess-done", {key: "approval", title: "Check changes", last_time: Date.now() / 1000});
     await page.locator(".row-title", {hasText: "Check changes"}).waitFor();
     assert.ok(await before.evaluate(node => node === document.activeElement));
     assert.deepEqual(await page.locator("#rows .row-title").allTextContents(), ["Check changes", "Audit routing"]);
@@ -134,7 +134,8 @@ describe("romacs-agent-web browser smoke tests", () => {
       const titles = await page.locator("#rows .row-title").allTextContents();
       assert.deepEqual(titles, ["Audit routing", "Release checklist"]);
       assert.equal(await page.locator("#settled").textContent(), "Settled 1");
-      assert.equal(await page.locator("#list-tallies .tally").count(), 1);
+      assert.deepEqual(await page.locator("#list-tallies .tally").allTextContents(), ["1 need you", "1 working"]);
+      assert.match(await page.locator('.row[data-id="sess-claude"] .row-state').textContent(), /^1 thread needs you/);
 
       // Child thread starts folded under Audit routing; toggle unfolds and refolds it.
       const fold = page.locator('.row[data-id="sess-claude"] .count');

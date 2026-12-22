@@ -18,6 +18,34 @@
 <link rel="stylesheet" href="/commands.css">
 <link rel="stylesheet" href="/media.css">
 <link rel="stylesheet" href="/completion.css">
+<link rel="modulepreload" href="/activity.js">
+<link rel="modulepreload" href="/attachments.js">
+<link rel="modulepreload" href="/board.js">
+<link rel="modulepreload" href="/cache.js">
+<link rel="modulepreload" href="/chat.js">
+<link rel="modulepreload" href="/clipboard.js">
+<link rel="modulepreload" href="/commands.js">
+<link rel="modulepreload" href="/completion.js">
+<link rel="modulepreload" href="/dom.js">
+<link rel="modulepreload" href="/draft.js">
+<link rel="modulepreload" href="/drafts.js">
+<link rel="modulepreload" href="/images.js">
+<link rel="modulepreload" href="/list.js">
+<link rel="modulepreload" href="/markdown.js">
+<link rel="modulepreload" href="/media.js">
+<link rel="modulepreload" href="/models.js">
+<link rel="modulepreload" href="/notice.js">
+<link rel="modulepreload" href="/output.js">
+<link rel="modulepreload" href="/pending.js">
+<link rel="modulepreload" href="/pins.js">
+<link rel="modulepreload" href="/protocol.js">
+<link rel="modulepreload" href="/quote.js">
+<link rel="modulepreload" href="/rows.js">
+<link rel="modulepreload" href="/session.js">
+<link rel="modulepreload" href="/swipe.js">
+<link rel="modulepreload" href="/text-width.js">
+<link rel="modulepreload" href="/workers.js">
+<link rel="modulepreload" href="/workflows.js">
 <body data-view="list">
 <div id="launch" aria-hidden="true"><img src="/icon.svg" alt=""><canvas width="384" height="384" hidden></canvas></div>
 <script type="module" src="/launch.js"></script>
@@ -26,6 +54,7 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
@@ -64,6 +93,7 @@
     </div>
     <button type="button" class="mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog">M-x</button>
   </header>
+  <div id="thread-status" role="status"></div>
   <div id="scroller" class="scroller">
     <div class="column">
       <button id="earlier" class="earlier" hidden>↑ Earlier turns</button>
@@ -71,6 +101,7 @@
     </div>
   </div>
   <form id="composer" class="composer">
+    <button type="button" id="latest" class="latest-btn" aria-label="Jump to latest" hidden><svg aria-hidden="true"><use href="#i-down"/></svg><span class="news">New</span></button>
     <button type="button" id="quote" class="quote-btn" hidden><svg aria-hidden="true"><use href="#i-quote"/></svg>Quote</button>
     <div class="composer-stack">
       <div id="activity" class="activity"></div>

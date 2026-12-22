@@ -6,6 +6,7 @@ byte, to romacs-relay, which checks the caller's tailnet login and origin and
 speaks the Romacs agents protocol (romacs-agents/1) over a WebSocket.
 """
 import fcntl
+import gzip
 import json
 import os
 import selectors
@@ -14,6 +15,7 @@ import socketserver
 import subprocess
 import sys
 import threading
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -41,6 +43,7 @@ TYPES = {
     ".png": "image/png",
     ".frag": "text/plain; charset=utf-8",
 }
+COMPRESSIBLE = TYPES.keys() - {".png"}
 
 detect_image_type = media.detect_image_type
 resolve_image_file = media.resolve_image_file
@@ -54,6 +57,12 @@ def static_file(request_path, web_root=WEB):
     if file.parent != web_root.resolve() or file.suffix not in TYPES or not file.is_file():
         return None
     return file, TYPES[file.suffix]
+
+
+@lru_cache(maxsize=128)
+def gzipped(file, version):
+    """FILE's bytes compressed, kept until its VERSION changes."""
+    return gzip.compress(file.read_bytes())
 
 
 def shutdown_write(sock):
@@ -125,8 +134,25 @@ class Handler(BaseHTTPRequestHandler):
         found = static_file(self.path)
         if found is None:
             return self.reply(404, b"Not found\n", "text/plain", head_only=head_only)
-        file, mime = found
-        self.reply(200, file.read_bytes(), mime, head_only=head_only)
+        self.serve_static(*found, head_only=head_only)
+
+    def serve_static(self, file, mime, *, head_only):
+        """Send FILE, or 304 when the client's copy is current."""
+        stat = file.stat()
+        version = f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
+        headers = {}
+        compress = False
+        if file.suffix in COMPRESSIBLE:
+            headers["Vary"] = "Accept-Encoding"
+            compress = "gzip" in self.headers.get("Accept-Encoding", "")
+        headers["ETag"] = f'"{version}-gz"' if compress else f'"{version}"'
+        held = self.headers.get("If-None-Match", "").split(",")
+        if headers["ETag"] in (tag.strip().removeprefix("W/") for tag in held):
+            return self.send_head(304, mime, None, headers=headers)
+        if compress:
+            headers["Content-Encoding"] = "gzip"
+        body = gzipped(file, version) if compress else file.read_bytes()
+        self.reply(200, body, mime, headers=headers, head_only=head_only)
 
     def drain_remaining(self, remaining):
         if 0 < remaining <= 65536:
@@ -220,7 +246,8 @@ class Handler(BaseHTTPRequestHandler):
         if code >= 400:
             self.send_header("Connection", "close")
         self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(length))
+        if length is not None:
+            self.send_header("Content-Length", str(length))
         self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         if headers:

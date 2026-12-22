@@ -1,5 +1,5 @@
 import {$, el} from "./dom.js";
-import {URGENT, stateOf, kindOf, isSettled, buildListView} from "./list.js";
+import {PAGE, URGENT, stateOf, kindOf, isSettled, buildListView} from "./list.js";
 import {swipeable} from "./swipe.js";
 
 const date = new Intl.DateTimeFormat([], {month: "short", day: "numeric"});
@@ -14,9 +14,9 @@ export function ago(t) {
   return Number.isNaN(stamp.getTime()) ? "" : date.format(stamp);
 }
 
-export function dot(row) {
+export function dot(row, kind = kindOf(row)) {
   const node = el("span", "dot");
-  node.dataset.kind = kindOf(row);
+  node.dataset.kind = kind;
   return node;
 }
 
@@ -50,17 +50,19 @@ function foldButton(row, kids, unfolded, fold) {
   return toggle;
 }
 
-function rowNode({row, project, projectLabel, depth, kidCount, unfolded, context, current, pinned, settledView},
+function rowNode({row, project, projectLabel, depth, kidCount, asking, unfolded, context, current, pinned, settledView},
                  {visit, settle, rowActions, fold}) {
   const node = el("div", depth ? "row child" : "row todo");
   node.dataset.id = row.id;
   node.style.setProperty("--depth", depth);
   if (current) node.setAttribute("aria-current", "true");
-  if (context || kindOf(row) === "idle") node.classList.add("quiet");
+  if ((context || kindOf(row) === "idle") && !asking) node.classList.add("quiet");
   const [word] = stateOf(row);
-  const status = row.activity ? `${word}: ${row.activity}` : word;
+  const own = row.activity ? `${word}: ${row.activity}` : word;
+  // A folded thread's question would otherwise show nowhere on the board.
+  const status = asking ? `${asking} thread${asking === 1 ? " needs" : "s need"} you · ${own}` : own;
   node.title = `${row.title || "Untitled session"} · ${project} · ${status}`;
-  node.append(dot(row));
+  node.append(dot(row, asking ? "you" : kindOf(row)));
   if (depth === 0) {
     const body = el("button", "row-body");
     const top = el("span", "row-top");
@@ -69,7 +71,7 @@ function rowNode({row, project, projectLabel, depth, kidCount, unfolded, context
     const sub = el("span", "row-sub");
     if (row.activity) sub.classList.add("has-activity");
     sub.append(el("span", "row-project", projectLabel));
-    sub.append(el("span", "row-state", isSettled(row) && !settledView ? "Settled" : status));
+    sub.append(el("span", "row-state", isSettled(row) && !settledView && !asking ? "Settled" : status));
     const when = ago(row.last_time);
     if (when) sub.append(el("span", "row-time", when));
     body.append(top, sub);
@@ -89,6 +91,8 @@ function rowNode({row, project, projectLabel, depth, kidCount, unfolded, context
   return swipeable(node, {label: on ? "Settle" : "Bring back", act: () => settle(row.id, on), hold: showActions});
 }
 
+const TALLY = {you: "need you", failed: "failed", working: "working"};
+
 function drawTallies(counts) {
   const nodes = [];
   for (const kind of Object.keys(URGENT)) {
@@ -97,6 +101,8 @@ function drawTallies(counts) {
     mark.dataset.kind = kind;
     const tally = el("span", "tally", String(counts[kind]));
     tally.prepend(mark);
+    tally.title = `${counts[kind]} ${TALLY[kind]}`;
+    tally.append(el("span", "visually-hidden", " " + TALLY[kind]));
     nodes.push(tally);
   }
   $("list-tallies").replaceChildren(...nodes);
@@ -150,6 +156,11 @@ export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
   }
   const actions = {visit, settle, rowActions, fold};
   let visible = new Map();
+  // How far each list is shown: a search's from its first page again.
+  const limits = new Map();
+  let searched = "", listed;
+  const more = el("button", "btn show-more");
+  more.onclick = () => { limits.set(listed, limits.get(listed) + PAGE); redraw(); };
 
   function refreshTimes() {
     for (const {node, item} of visible.values()) {
@@ -161,7 +172,12 @@ export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
 
   function render(rows, options) {
     const {query, settledView, current} = options;
-    const view = buildListView(rows, {query, settledView, isPinned, isOpen});
+    if (query !== searched) limits.delete("search");
+    searched = query;
+    listed = query ? "search" : settledView;
+    if (!limits.has(listed)) limits.set(listed, PAGE);
+    const view = buildListView(rows, {query, settledView, isPinned, isOpen, limit: limits.get(listed)});
+    more.remove();
     const next = new Map();
     for (const entry of view.items) {
       const id = entry.row.id;
@@ -172,6 +188,10 @@ export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
     if (next.size) placeRows(root, visible, next);
     else root.replaceChildren(el("p", "empty", emptyMessage(options, view.settledCount)));
     visible = next;
+    if (view.more) {
+      more.textContent = `Show more · ${view.more} not shown`;
+      root.append(more);
+    }
     drawControls(view, options);
     return view.finished;
   }

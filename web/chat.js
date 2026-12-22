@@ -52,8 +52,11 @@ function expandable(entry, full) {
 }
 
 export class Chat {
-  constructor(root) {
+  // PAINTED runs after each frame that drew new words or rows.
+  constructor(root, painted = () => {}) {
     this.root = root;
+    this.painted = painted;
+    this.frame = 0;
     this.reset();
   }
 
@@ -63,6 +66,7 @@ export class Chat {
     this.calls = new Map();  // tool id -> {entry, rowNode, under, name, input, row, live}
     this.round = [];         // this round's text blocks, dimmed but the last when it ends
     this.dirty = new Set();
+    if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
   }
 
@@ -70,7 +74,8 @@ export class Chat {
     const entry = this.calls.get(id)?.entry;
     if (!entry) return null;
     return () => {
-      entry.scrollIntoView({block: "center", behavior: "smooth"});
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      entry.scrollIntoView({block: "center", behavior: still ? "auto" : "smooth"});
       entry.classList.remove("flash");
       void entry.offsetWidth;
       entry.classList.add("flash");
@@ -244,12 +249,11 @@ export class Chat {
         entry.setAttribute("aria-expanded", "false");
         entry.onclick = () => entry.setAttribute("aria-expanded", String(entry.classList.toggle("open")));
       } else {
-        entry.append(el("div", "body markdown"));
+        entry.append(copyButton("reply", () => stream.text), el("div", "body markdown"));
         if (!event.parent) this.round.push(entry);
       }
       this.put(entry, event);
       const stream = {key, kind, entry, text: ""};
-      if (kind === "text") entry.append(copyButton("reply", () => stream.text));
       this.stream = stream;
     }
     this.stream.text += event.text;
@@ -259,9 +263,14 @@ export class Chat {
   // Markdown re-renders once per frame while text streams in.
   flushSoon(stream) {
     this.dirty.add(stream);
+    this.paintSoon();
+  }
+
+  paintSoon() {
     if (!this.frame) this.frame = requestAnimationFrame(() => {
       this.frame = 0;
       for (const each of this.dirty) this.flushNow(each, true);
+      this.painted();
     });
   }
 

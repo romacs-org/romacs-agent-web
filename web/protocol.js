@@ -33,7 +33,7 @@ export function connect({onWelcome, onNotify, onState}) {
 
   function open() {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    socket = new WebSocket(`${scheme}//${location.host}/agents`);
+    const mine = socket = new WebSocket(`${scheme}//${location.host}/agents`);
     let failed = false;
     onState("connecting");
     socket.onopen = async () => {
@@ -42,10 +42,12 @@ export function connect({onWelcome, onNotify, onState}) {
           protocol: "romacs-agents", version: [1, 1],
           client: {name: "romacs-web", version: "1", instance}, capabilities: ["complete"],
         });
+        if (mine !== socket) return;
         delay = 500;
         onState("open");
         onWelcome(welcome);
       } catch (err) {
+        if (mine !== socket) return;  // Dropped: its successor has begun.
         failed = true;
         onState("failed", err);
         socket.close();
@@ -108,9 +110,31 @@ export function connect({onWelcome, onNotify, onState}) {
     return {...first, more: null};
   }
 
-  // Reconnect at once, as when the page comes back to the foreground.
-  function wake() {
-    if (socket && socket.readyState === WebSocket.CLOSED) { clearTimeout(retry); delay = 500; open(); }
+  // Reconnect at once, as when the page comes back to the foreground.  A
+  // phone's sleep can leave a socket that says it is open and hears nothing:
+  // the service refuses `agents/ping' at once, and any answer shows it lives.
+  // A busy host can take many seconds over it.
+  async function wake() {
+    if (socket.readyState === WebSocket.CLOSED) return reopen();
+    if (socket.readyState !== WebSocket.OPEN) return;
+    const asked = socket;
+    const err = await request("agents/ping", {}, 20000).catch(err => err);
+    if (err?.kind === "timeout" && asked === socket) drop();
+  }
+
+  function reopen() {
+    clearTimeout(retry);
+    delay = 500;
+    open();
+  }
+
+  // A dead socket's own close can take as long to come as its answer.
+  function drop() {
+    const {onclose} = socket;
+    socket.onopen = socket.onmessage = socket.onclose = null;
+    socket.close();
+    onclose();
+    reopen();
   }
 
   open();
