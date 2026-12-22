@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {buildListView, projectLabels, projectOf, stateOf} from "../web/list.js";
+import {buildListView, indexRows, projectLabels, projectOf, stateOf} from "../web/list.js";
 
 const row = (id, overrides = {}) => ({
   id,
@@ -14,7 +14,7 @@ const row = (id, overrides = {}) => ({
   ...overrides,
 });
 
-const mapOf = rows => new Map(rows.map(r => [r.id, r]));
+const indexOf = rows => indexRows(new Map(rows.map(r => [r.id, r])));
 
 test("projectOf normalizes home and trailing slashes", () => {
   assert.equal(projectOf({cwd: "/home/alice/proj/"}), "~/proj");
@@ -40,7 +40,7 @@ test("stateOf falls back cleanly on unknown keys", () => {
 });
 
 test("buildListView orders flat across projects by pin, urgency, and recency", () => {
-  const rows = mapOf([
+  const rows = indexOf([
     row("idle-old", {cwd: "/home/alice/alpha", last_time: 10}),
     row("working", {cwd: "/home/alice/beta", key: "working", last_time: 5}),
     row("approval", {cwd: "/home/alice/gamma", key: "approval", last_time: 1}),
@@ -62,7 +62,7 @@ test("buildListView orders flat across projects by pin, urgency, and recency", (
 });
 
 test("settled parent hides finished children and never promotes them to top level", () => {
-  const rows = mapOf([
+  const rows = indexOf([
     row("parent", {cwd: "/home/alice/root", key: "settled", settled_seq: -1}),
     row("done-kid", {cwd: "/home/alice/child-wt", parent: "parent", key: "completed"}),
     row("idle-kid", {cwd: "/home/alice/child-wt", parent: "parent", key: "idle"}),
@@ -76,7 +76,7 @@ test("settled parent hides finished children and never promotes them to top leve
 });
 
 test("settled parent with live descendant shows as context with live child nested, not promoted", () => {
-  const rows = mapOf([
+  const rows = indexOf([
     row("parent", {cwd: "/home/alice/root", key: "settled", settled_seq: -1}),
     row("done-kid", {cwd: "/home/alice/child-wt", parent: "parent", key: "completed"}),
     row("live-kid", {cwd: "/home/alice/child-wt", parent: "parent", key: "working"}),
@@ -93,7 +93,7 @@ test("settled parent with live descendant shows as context with live child neste
 });
 
 test("children stay folded under their root and are excluded from finished sweep and settled count", () => {
-  const rows = mapOf([
+  const rows = indexOf([
     row("root", {key: "completed", last_time: 200}),
     row("child-done", {parent: "root", key: "completed", last_time: 150}),
     row("child-settled", {parent: "root", key: "settled", settled_seq: -1, last_time: 100}),
@@ -120,7 +120,7 @@ test("children stay folded under their root and are excluded from finished sweep
 });
 
 test("search finds active and settled root sessions, skips children, and clears finished sweep", () => {
-  const rows = mapOf([
+  const rows = indexOf([
     row("a", {title: "Alpha", key: "settled"}),
     row("b", {title: "Beta", key: "idle"}),
     row("c", {title: "Alpha worker", parent: "b", key: "completed"}),
@@ -131,7 +131,7 @@ test("search finds active and settled root sessions, skips children, and clears 
 });
 
 test("cyclic parent pointers do not hang or overflow", () => {
-  const rows = mapOf([
+  const rows = indexOf([
     row("a", {parent: "b"}),
     row("b", {parent: "a"}),
   ]);
@@ -140,7 +140,7 @@ test("cyclic parent pointers do not hang or overflow", () => {
 });
 
 test("a thread's question reaches the root's rank, the tally and the finished sweep", () => {
-  const rows = mapOf([
+  const rows = indexOf([
     row("busy", {key: "working", last_time: 900}),
     row("root", {key: "completed", last_time: 1}),
     row("kid", {parent: "root", key: "completed"}),
@@ -154,10 +154,25 @@ test("a thread's question reaches the root's rank, the tally and the finished sw
 });
 
 test("a cut list counts every match and says how many are not shown", () => {
-  const rows = mapOf(Array.from({length: 7}, (_, i) => row(`w${i}`, {key: "working"})));
+  const rows = indexOf(Array.from({length: 7}, (_, i) => row(`w${i}`, {key: "working"})));
   const view = buildListView(rows, {limit: 5});
   assert.equal(view.items.length, 5);
   assert.equal(view.more, 2);
   assert.equal(view.activeCount, 7);
   assert.equal(view.counts.working, 7);
+});
+
+test("a search matches every word, in any order, against title, project, provider and model", () => {
+  const index = indexOf([
+    row("a", {title: "Fix board search", cwd: "/home/alice/web/server", provider: "claude", model: "opus-4"}),
+    row("b", {title: "Fix relay", cwd: "/home/alice/web/server", provider: "codex", model: "gpt-5"}),
+    row("sess-9", {title: null, cwd: null}),
+  ]);
+  const found = query => buildListView(index, {query}).items.map(item => item.row.id).sort();
+  assert.deepEqual(found("search  FIX"), ["a"]);
+  assert.deepEqual(found("server fix"), ["a", "b"]);
+  assert.deepEqual(found("codex server"), ["b"]);
+  assert.deepEqual(found("opus"), ["a"]);
+  assert.deepEqual(found("search relay"), []);
+  assert.deepEqual(found("sess-9"), ["sess-9"]);
 });

@@ -41,6 +41,7 @@
 <link rel="modulepreload" href="/protocol.js">
 <link rel="modulepreload" href="/quote.js">
 <link rel="modulepreload" href="/rows.js">
+<link rel="modulepreload" href="/search.js">
 <link rel="modulepreload" href="/session.js">
 <link rel="modulepreload" href="/swipe.js">
 <link rel="modulepreload" href="/text-width.js">
@@ -72,7 +73,8 @@
   </header>
   <form id="search" class="search">
     <svg><use href="#i-search"/></svg>
-    <input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search sessions" enterkeyhint="search">
+    <input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search sessions" enterkeyhint="search" aria-keyshortcuts="/ Control+S">
+    <label for="query" title="Search (/ or Ctrl+S)">/</label>
   </form>
   <div class="label-row">
     <h2 id="list-label" class="label">Sessions</h2>

@@ -5,6 +5,7 @@ import {initCommands} from "./commands.js";
 import {initCompletion} from "./completion.js";
 import {composerTray, messageParts} from "./attachments.js";
 import {readDraft, writeDraft, clearDraft, draftSkills, retainedSkills} from "./drafts.js";
+import {initSearch} from "./search.js";
 import {initQuote} from "./quote.js";
 import {notice} from "./notice.js";
 import {pasteText} from "./clipboard.js";
@@ -14,7 +15,7 @@ import {pasteText} from "./clipboard.js";
 
 import {cached, save} from "./cache.js";
 import {connect, uuid} from "./protocol.js";
-import {stateOf, kindOf, isSettled} from "./list.js";
+import {stateOf, kindOf, isSettled, indexRows} from "./list.js";
 import {Chat} from "./chat.js";
 import {buildAnswerPayload, pendingView} from "./pending.js";
 import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from "./models.js";
@@ -26,7 +27,8 @@ import {activityPanel} from "./activity.js";
 import {initLightbox} from "./images.js";
 
 /* State */
-const rows = new Map();          // id -> row
+const rows = new Map();          // id -> row; only applyRows changes it
+let index = null;                // what the board derives from the rows, until one changes
 let list = {status: "loading", error: null, revision: null, generation: null, seq: 0};
 const recent = new Map();
 let checkpoint = cached("board");
@@ -70,7 +72,7 @@ async function welcome(reply) {
     }
   }
   if (reply.server.generation !== list.generation) {
-    rows.clear();
+    applyRows([], [], true);
     recent.clear();
     // Another service: what the open session holds is no base to resume from.
     if (open) open.complete = false;
@@ -97,8 +99,7 @@ async function watch() {
     const reply = await client.paged("agents/sessions.watch", params, ["rows", "removed"]);
     if (mine !== list.seq) return;
     const reset = reply.reset || list.revision == null;
-    if (reset) rows.clear();
-    applyRows(reply.rows, reply.removed);
+    applyRows(reply.rows, reply.removed, reset);
     list.revision = reply.revision;
     const pending = heldRows;
     heldRows = null;
@@ -126,7 +127,9 @@ function checkpointBoard() {
   save("board", {generation: list.generation, revision: list.revision, rows: [...rows.values()]});
 }
 
-function applyRows(changed = [], removed = []) {
+function applyRows(changed = [], removed = [], reset = false) {
+  index = null;
+  if (reset) rows.clear();
   for (const row of changed) rows.set(row.id, row);
   for (const id of removed) rows.delete(typeof id === "string" ? id : id.id);
 }
@@ -158,7 +161,7 @@ const sessionBoard = makeBoard($("rows"), {visit, settle, rowActions, redraw: dr
 let finished = [];
 function paintList() {
   if (rows.size || list.status !== "loading") finishLaunch();
-  finished = sessionBoard.render(rows, {query, settledView, current: open?.id, ready: list.status === "ready"});
+  finished = sessionBoard.render(index ??= indexRows(rows), {query, settledView, current: open?.id, ready: list.status === "ready"});
   if (rows.size) return;
   if (list.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", list.error, watch));
   if (list.status === "loading") $("rows").replaceChildren(el("p", "empty", "Loading sessions…"));
@@ -278,7 +281,8 @@ function visit(id) {
 function board() {
   leaveSession();
   document.body.dataset.view = "list";
-  drawList();
+  // At once: the browser puts back the place in the list, which must be there.
+  paintList();
   scrollTo(0, 0);
 }
 
@@ -459,7 +463,7 @@ function sessionChanged(change, events) {
       return;
     }
     case "row":
-      rows.set(open.id, open.row);
+      applyRows([open.row]);
       drawHeader();
       return drawList();
     case "pending": return drawPending();
@@ -751,8 +755,6 @@ const toBoard = () => {
 $("back").onclick = toBoard;
 $("draft-back").onclick = toBoard;
 $("earlier").onclick = () => earlier().catch(err => notice(err.message));
-$("search").onsubmit = event => event.preventDefault();
-$("query").oninput = () => { query = $("query").value.trim(); drawList(); };
 $("composer").onsubmit = event => { event.preventDefault(); submit(); };
 
 // Holding send queues the message for after the turn (mode "next"), as
@@ -810,6 +812,8 @@ $("switch-new").onclick = () => {
 };
 
 initLightbox();
+initSearch({field: $("query"), list: $("rows"), paint: paintList,
+  search(text) { query = text.trim(); drawList(); }});
 
 drawList();
 initCommands({rows, visit, board: toBoard, latest: toEnd});

@@ -108,8 +108,8 @@ function drawTallies(counts) {
   $("list-tallies").replaceChildren(...nodes);
 }
 
-function drawControls({counts, finished, settledCount}, {query, settledView, ready}) {
-  $("list-label").textContent = settledView ? "Settled" : "Sessions";
+function drawControls({counts, activeCount, finished, settledCount}, {query, settledView, ready}) {
+  $("list-label").textContent = query ? `${activeCount} match${activeCount === 1 ? "" : "es"}` : settledView ? "Settled" : "Sessions";
   drawTallies(settledView || query ? {} : counts);
   $("settled").textContent = settledView ? "‹ Active" : `Settled ${settledCount}`;
   $("settled").hidden = !settledView && !settledCount;
@@ -130,9 +130,12 @@ function reusable(previous, item) {
     && Object.keys(item).every(key => previous.item[key] === item[key]);
 }
 
+const focusRow = entry => entry?.node.querySelector("button")?.focus({preventScroll: true});
+
 function placeRows(root, previous, next) {
   const focused = document.activeElement;
   const id = focused?.closest("#rows .row")?.dataset.id;
+  const place = [...previous.keys()].indexOf(id);
   if (!previous.size) root.replaceChildren();
   for (const [key, {node}] of previous) {
     if (node !== next.get(key)?.node) node.remove();
@@ -143,9 +146,16 @@ function placeRows(root, previous, next) {
     else root.insertBefore(node, cursor);
   }
   if (id && document.activeElement !== focused && focused.classList.length) {
-    next.get(id)?.node.querySelector("." + focused.classList[0])?.focus({preventScroll: true});
+    const same = next.get(id)?.node.querySelector("." + focused.classList[0]);
+    // A row that left hands the focus to the one now in its place.
+    if (same) same.focus({preventScroll: true});
+    else focusRow(next.get(id) ?? [...next.values()][Math.min(place, next.size - 1)]);
   }
 }
+
+// A search draws its best matches first: rows cost more than the filtering,
+// and each letter replaces them.
+const SEARCH_PAGE = 30;
 
 export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
   const folds = new Set();
@@ -160,7 +170,8 @@ export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
   const limits = new Map();
   let searched = "", listed;
   const more = el("button", "btn show-more");
-  more.onclick = () => { limits.set(listed, limits.get(listed) + PAGE); redraw(); };
+  let reveal = null;   // the place of the first row "Show more" adds
+  more.onclick = () => { reveal = visible.size; limits.set(listed, limits.get(listed) + PAGE); redraw(); };
 
   function refreshTimes() {
     for (const {node, item} of visible.values()) {
@@ -170,14 +181,16 @@ export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
     }
   }
 
-  function render(rows, options) {
+  function render(index, options) {
     const {query, settledView, current} = options;
-    if (query !== searched) limits.delete("search");
+    if (query !== searched) {
+      limits.delete("search");
+      root.scrollTop = 0;
+    }
     searched = query;
     listed = query ? "search" : settledView;
-    if (!limits.has(listed)) limits.set(listed, PAGE);
-    const view = buildListView(rows, {query, settledView, isPinned, isOpen, limit: limits.get(listed)});
-    more.remove();
+    if (!limits.has(listed)) limits.set(listed, query ? SEARCH_PAGE : PAGE);
+    const view = buildListView(index, {query, settledView, isPinned, isOpen, limit: limits.get(listed)});
     const next = new Map();
     for (const entry of view.items) {
       const id = entry.row.id;
@@ -190,8 +203,10 @@ export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
     visible = next;
     if (view.more) {
       more.textContent = `Show more · ${view.more} not shown`;
-      root.append(more);
-    }
+      if (root.lastChild !== more) root.append(more);
+    } else more.remove();
+    if (reveal != null) focusRow([...next.values()][reveal]);
+    reveal = null;
     drawControls(view, options);
     return view.finished;
   }

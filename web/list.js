@@ -79,16 +79,34 @@ function indexSubtrees(all, children) {
   return {live, asking};
 }
 
-function selectRoots(roots, liveUnder, {query, settledView, order}) {
-  const folded = query.toLowerCase();
-  const entries = folded
-    ? roots
-        .filter(row => `${row.title || ""} ${projectOf(row)}`.toLowerCase().includes(folded) || row.id === query)
-        .map(row => ({row, context: false}))
+// What a search's words match, as the Romacs board's filter does: title,
+// project, provider, model.
+const searchText = row =>
+  [row.title, projectOf(row), row.provider, row.model].filter(Boolean).join(" ").toLowerCase();
+
+// Everything the list derives from the rows alone. It reads every session, so
+// keep it until a row changes; a view of it reads only the roots.
+export function indexRows(rowsMap) {
+  const all = [...rowsMap.values()];
+  const roots = all.filter(isRoot);
+  const children = indexChildren(all, rowsMap);
+  return {
+    roots, children, ...indexSubtrees(all, children),
+    labels: projectLabels(all),
+    texts: new Map(roots.map(row => [row.id, searchText(row)])),
+    settledCount: roots.filter(isSettled).length,
+  };
+}
+
+function selectRoots({roots, live, texts}, {query, settledView, order}) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = row => row.id === query || words.every(word => texts.get(row.id).includes(word));
+  const entries = query
+    ? roots.filter(matches).map(row => ({row, context: false}))
     : settledView
       ? roots.filter(isSettled).map(row => ({row, context: false}))
       : roots
-          .filter(row => !isSettled(row) || liveUnder.get(row.id))
+          .filter(row => !isSettled(row) || live.get(row.id))
           .map(row => ({row, context: isSettled(row)}));
   return entries.sort((a, b) => order(a.row, b.row));
 }
@@ -127,15 +145,11 @@ function countUrgent(entries, asking) {
 // Rows drawn at first, and by each "Show more".
 export const PAGE = 100;
 
-export function buildListView(rowsMap, {query = "", settledView = false, isPinned = () => false, isOpen = () => false, limit = PAGE} = {}) {
-  const all = [...rowsMap.values()];
-  const roots = all.filter(isRoot);
-  const children = indexChildren(all, rowsMap);
-  const {live: liveUnder, asking} = indexSubtrees(all, children);
-  const labels = projectLabels(all);
+export function buildListView(index, {query = "", settledView = false, isPinned = () => false, isOpen = () => false, limit = PAGE} = {}) {
+  const {children, live: liveUnder, asking, labels, settledCount} = index;
   const order = compareRows(isPinned, asking);
   const folded = Boolean(query);
-  const matched = selectRoots(roots, liveUnder, {query, settledView, order});
+  const matched = selectRoots(index, {query, settledView, order});
   const selected = matched.slice(0, limit);
   const items = [];
   for (const entry of selected) flattenEntry(entry, {folded, children, liveUnder, asking, labels, order, isOpen}, items);
@@ -149,6 +163,6 @@ export function buildListView(rowsMap, {query = "", settledView = false, isPinne
     activeCount: matched.length,
     more: matched.length - selected.length,
     finished,
-    settledCount: roots.filter(isSettled).length,
+    settledCount,
   };
 }

@@ -56,8 +56,12 @@ lists every module for preloading, so add new ones there.
   `protocol.js` handles transport. `session.js` merges paged history,
   live events and the worker roster for the open conversation.
 - `list.js` derives board order, labels and counts from session snapshots.
+  `indexRows` reads every session, so `app.js` keeps its result until
+  `applyRows` changes one. `buildListView` runs on each paint and letter
+  searched, and reads only the roots.
   `board.js` updates the corresponding DOM rows. Replace changed row
   objects instead of mutating them so the board can reuse unchanged rows.
+  `search.js` handles the board's search keys.
 - `chat.js` renders the transcript. `rows.js` formats tool calls and
   `output.js` tracks their live previews. `markdown.js` reuses completed
   blocks during streaming and renders the whole reply on completion.
@@ -70,6 +74,12 @@ lists every module for preloading, so add new ones there.
 Tap **M-x** or press Alt+X or Ctrl/Cmd+K outside text fields. Type part of a command,
 project or session title. Use arrows or Ctrl+N/P to choose, Enter to
 run, and Escape or Ctrl+G to cancel. Ctrl/Cmd+Enter sends a message.
+
+With the board on screen, press `/` outside text fields, or Ctrl+S anywhere, to
+search. A session matches when its title, project, provider and model
+contain every word, in any order. Enter goes to the results, where arrows,
+Ctrl+N/P or Ctrl+S move and Enter opens. Escape or Ctrl+G clears the
+search and returns to where you were.
 
 When the service advertises completion, type `@` for paths and live
 buffers, `$` for skills, or `#` for GitHub issues and pull requests.
