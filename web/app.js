@@ -337,6 +337,7 @@ async function follow(id, retry = true) {
     if (open === session) sessionChanged(change, events);
   });
   session.draft = previous?.draft;
+  session.read = previous?.read;
   open = session;
   document.body.dataset.view = "thread";
   $("earlier").hidden = true;
@@ -433,9 +434,14 @@ function drawMeta() {
   $("meta").replaceChildren(...meta);
 }
 
-// Read is what was on screen: a transcript that came, all of it showing.
+// Read is what was on screen: the turns that came, in a transcript that
+// showed whole.  Each counts once, so one marked unread here stays unread.
 function markOpenRead() {
-  if (open?.row && open.complete && !document.hidden && !$("events").classList.contains("narrowed")) markRead(open.row);
+  if (!open?.row || !open.complete || document.hidden || $("events").classList.contains("narrowed")) return;
+  const shown = Math.min(open.row.done_seq || 0, open.seq);
+  if (open.read >= shown) return;
+  open.read = shown;
+  if (markRead(open.row, shown)) drawList();
 }
 
 let composerRow;
@@ -445,7 +451,6 @@ function drawHeader() {
     invalidate();
   }
   composerRow = row;
-  markOpenRead();
   drawMeta();
   drawComposer();
   renderActivity(open, rows);
@@ -477,6 +482,7 @@ function refreshActivity(changed = []) {
   if (row) {
     open.updateRow(row);
     drawHeader();
+    markOpenRead();
   } else renderActivity(open, rows);
 }
 
@@ -495,12 +501,13 @@ function sessionChanged(change, events) {
       if (events.some(e => e.type !== "delta" && e.type !== "thinking" && e.type !== "tool-output")) {
         renderActivity(open, rows);
       }
-      return;
+      return markOpenRead();
     }
     case "row":
       applyRows([open.row]);
       drawHeader();
-      return drawList();
+      markOpenRead();
+      return drawPaced();
     case "pending": return drawPending();
     case "queue": return drawQueue();
   }
@@ -795,7 +802,7 @@ new ResizeObserver(() => {
 }).observe(scroller);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
-  if (open) drawHeader();
+  markOpenRead();
   inbox.refreshTimes();
   client.wake();
   if (list.status === "error") watch();

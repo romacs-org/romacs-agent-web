@@ -39,8 +39,12 @@ export function isUnread(row) {
   return here === BY_HAND || (!isLive(row) && hasNews(row, here));
 }
 
-export function markRead(row) {
-  if (!row.parent && hasNews(row, seen.get(row.id))) keep(row.id, row.done_seq);
+// Mark ROW read as far as the record UPTO; whether that changed anything.
+export function markRead(row, upto = row.done_seq) {
+  const here = seen.get(row.id), read = Math.min(row.done_seq, upto);
+  if (row.parent || !hasNews(row, here) || read <= (here ?? 0) && here !== BY_HAND) return false;
+  keep(row.id, read);
+  return true;
 }
 
 export function markUnread(row) {

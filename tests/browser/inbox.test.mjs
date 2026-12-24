@@ -70,7 +70,8 @@ describe("the inbox", () => {
     assert.equal(await page.textContent("#unread"), "1 unread");
     await entry(page, "talk").locator(".row-body").tap();
     await page.locator("#events .message").first().waitFor();
-    relay.pushRowChange("talk", {done_seq: 9});   // it ends another turn in front of the reader
+    relay.pushEvent("talk", [{type: "delta", text: "More."}, {type: "done"}], {seq: 9});   // another turn, in front of the reader
+    relay.pushRowChange("talk", {done_seq: 9});
     await page.tap("#back");
     await page.waitForFunction(() => !document.querySelector(".row.unread"));
     assert.equal(await page.textContent("#unread"), "");
@@ -97,6 +98,43 @@ describe("the inbox", () => {
     relay.pushRowChange("talk", {last_time: Date.now() / 1000});
     await page.waitForTimeout(700);
     assert.equal(await page.locator('.row.unread[data-id="talk"]').count(), 1);
+  });
+
+  it("reads no turn whose words have not come, and leaves alone what is marked unread", async t => {
+    const {page, relay, assertNoErrors} = await open(t);
+    const talk = page.locator('.row.unread[data-id="talk"]');
+    await entry(page, "talk").locator(".row-body").click();
+    await talk.waitFor({state: "detached"});
+    relay.pushRowChange("talk", {done_seq: 9});   // the list hears of it first
+    await talk.waitFor();
+    relay.pushEvent("talk", [{type: "delta", text: "More."}, {type: "done"}], {seq: 9});
+    await talk.waitFor({state: "detached"});
+    await entry(page, "talk").dispatchEvent("contextmenu");
+    await page.getByRole("button", {name: "Mark unread"}).click();
+    await talk.waitFor();
+    relay.pushRowChange("talk", {title: "Renamed"});
+    await talk.locator(".row-title", {hasText: "Renamed"}).waitFor();
+    assertNoErrors();
+  });
+
+  it("shows a session read in the sidebar when its history comes late, or it widens", async t => {
+    const relay = new FakeRelay(createGalleryFixture()), handle = relay.handleRpc.bind(relay), held = Promise.withResolvers();
+    relay.handleRpc = (ws, msg) => msg.method === "agents/session.history" ? held.resolve(() => handle(ws, msg)) : handle(ws, msg);
+    const {page, assertNoErrors} = await open(t, {relay});
+    const talk = page.locator('.row.unread[data-id="talk"]');
+    await entry(page, "talk").locator(".row-body").click();
+    const answer = await held.promise;
+    await page.locator('.row[data-id="talk"][aria-current]').waitFor();
+    assert.equal(await talk.count(), 1);
+    answer();
+    await talk.waitFor({state: "detached"});
+    await page.click("#narrow");
+    relay.pushEvent("talk", [{type: "delta", text: "Hidden."}, {type: "done"}], {seq: 9});
+    relay.pushRowChange("talk", {done_seq: 9});
+    await talk.waitFor();
+    await page.click("#widen");
+    await talk.waitFor({state: "detached"});
+    assertNoErrors();
   });
 
   it("settles nothing while the list is catching up", async t => {

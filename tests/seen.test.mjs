@@ -25,6 +25,14 @@ test("reading it here lasts until its next turn ends", () => {
   assert.equal(isUnread(row({done_seq: 12})), true);
 });
 
+test("reading part of what ended leaves the rest unread", () => {
+  assert.equal(markRead(row({id: "part"}), 6), true);
+  assert.equal(markRead(row({id: "part"}), 6), false);
+  assert.equal(isUnread(row({id: "part"})), true);
+  assert.equal(markRead(row({id: "part"}), 20), true);
+  assert.equal(isUnread(row({id: "part"})), false);
+});
+
 test("one marked unread stays so until it is read", () => {
   markUnread(row({seen_seq: 9}));
   assert.equal(isUnread(row({seen_seq: 9})), true);
