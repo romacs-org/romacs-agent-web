@@ -123,7 +123,7 @@ describe("romacs-agent-web browser smoke tests", () => {
     app.assertNoErrors();
   });
 
-  it("desktop board lists active rows, folds children, searches, and settles sessions", async () => {
+  it("desktop inbox lists active rows, folds children, searches, and settles sessions", async () => {
     const app = await harness.openApp({viewport: DESKTOP_VIEWPORT});
     const {page, relay} = app;
     try {
@@ -134,7 +134,7 @@ describe("romacs-agent-web browser smoke tests", () => {
       const titles = await page.locator("#rows .row-title").allTextContents();
       assert.deepEqual(titles, ["Audit routing", "Release checklist"]);
       assert.equal(await page.locator("#settled").textContent(), "Settled 1");
-      assert.deepEqual(await page.locator("#list-tallies .tally").allTextContents(), ["1 need you", "1 working"]);
+      assert.match((await page.locator("#rows .section").allTextContents()).join(" "), /^Needs you1 (Today|Yesterday)1$/);
       assert.match(await page.locator('.row[data-id="sess-claude"] .row-state').textContent(), /^1 thread needs you/);
 
       // Child thread starts folded under Audit routing; toggle unfolds and refolds it.
@@ -175,7 +175,7 @@ describe("romacs-agent-web browser smoke tests", () => {
       assert.ok(settledTitles.includes("Archived cleanup"));
 
       await page.click("#settled");
-      await page.waitForFunction(() => document.getElementById("list-label").textContent === "Sessions");
+      await page.waitForFunction(() => document.getElementById("list-label").textContent === "Inbox");
       assert.deepEqual(await page.locator("#rows .row-title").allTextContents(), ["Audit routing"]);
 
       app.assertNoErrors();

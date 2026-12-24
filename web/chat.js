@@ -7,12 +7,13 @@ import {copyButton} from "./clipboard.js";
 
 import {renderMarkdown, updateMarkdown} from "./markdown.js";
 import {toolRow, toolEnded} from "./rows.js";
+import {receivedMessages, sentMessage} from "./messages.js";
 import {imageThumb, mediaCard} from "./images.js";
 import {extractPromptMedia, normalizeAttachments, promptMediaSummary} from "./media.js";
 const G = {
   prompt: "❯", steer: "↪", thinking: "💭", tool: "·", output: "⎿", running: "⋮",
-  turnEnd: "✻", asks: "⚠", allowed: "✓", denied: "✗", plan: "📋", rolledBack: "↶",
-  otherBar: "┃", from: "←", image: "▣",
+  turnEnd: "✻", asks: "◆", allowed: "✓", denied: "✗", plan: "☰", rolledBack: "↶",
+  from: "←", to: "→", brief: "⑂", image: "▣",
 };
 const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
 const QUIET_STATUS = new Set(["requesting", "selection armed"]);
@@ -41,21 +42,26 @@ function expandable(entry, full) {
   if (!full) return entry;
   entry.classList.add("expandable");
   entry.addEventListener("click", event => {
-    if (event.target.closest("a, audio, video, button, .media-card, .thumb-btn") || getSelection().toString()) return;
+    if (event.target.closest("a, button") || getSelection().toString()) return;
     const open = entry.querySelector(":scope > .full");
-    if (open) { open.remove(); return; }
-    const shown = typeof full === "string" ? el("pre", "full", full) : full();
-    shown.classList.add("full");
-    entry.append(shown);
+    if (open) open.remove(); else entry.append(el("pre", "full", full));
   });
   return entry;
 }
 
+// What a message shows at first; a tap shows the rest.
+const QUOTE_LINES = 4, QUOTE_LENGTH = 280;
+const TONES = {completed: "ok", done: "ok", failed: "failed", error: "failed", waiting: "you", unstarted: "failed"};
+const HUES = 4;
+
 export class Chat {
-  // PAINTED runs after each frame that drew new words or rows.
-  constructor(root, painted = () => {}) {
+  // PAINTED runs after each frame that drew new words or rows.  SESSIONOF
+  // answers the id of the session a message names, or null; VISIT opens it.
+  constructor(root, {painted = () => {}, sessionOf = () => null, visit = () => {}} = {}) {
     this.root = root;
     this.painted = painted;
+    this.sessionOf = sessionOf;
+    this.visit = visit;
     this.frame = 0;
     this.reset();
   }
@@ -66,6 +72,8 @@ export class Chat {
     this.calls = new Map();  // tool id -> {entry, rowNode, under, name, input, row, live}
     this.round = [];         // this round's text blocks, dimmed but the last when it ends
     this.dirty = new Set();
+    this.hues = new Map();   // who wrote -> their colour, in the order they came
+    this.messages = 0;
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
   }
@@ -102,7 +110,7 @@ export class Chat {
     switch (event.type) {
       case "input": return this.input(event);
       case "incoming": return this.input(event);
-      case "arrival": return this.incoming(event, event.from || "a session", event.state, event.text || event.full || "");
+      case "arrival": return this.received(event);
       case "delta": return event.text && this.streamText(event, "text");
       case "thinking": return event.text && this.streamText(event, "thinking");
       case "message-end": return this.closeStream();
@@ -141,14 +149,8 @@ export class Chat {
 
   // The user's words, or messages from other sessions each opening a round of their own.
   input(event) {
+    if (event.messages?.length) return this.received(event);
     this.closeStream();
-    if (event.messages && event.messages.length) {
-      for (const message of event.messages) {
-        this.incoming(event, message.from && message.from.name || "a session",
-          message.wake && message.wake.state || message.kind, message.text || event.text || "");
-      }
-      return;
-    }
     this.endRound();
     const {items, text} = extractPromptMedia(event);
     const entry = el("div", `entry prompt${event.steer ? " steer" : ""}`);
@@ -221,21 +223,67 @@ export class Chat {
     this.put(entry, event);
   }
 
-  incoming(event, from, state, text) {
-    if (!event.parent) this.endRound();
-    const entry = el("div", "entry incoming");
-    const head = el("div", "head");
-    head.append(el("span", "from", `${G.from} ${from}`));
-    if (state) head.append(el("span", "state", ` · ${state}`));
-    const body = text.trim();
-    const quote = el("div", "quote markdown");
-    quote.append(renderMarkdown(body));
-    entry.append(head, quote);
-    this.put(expandable(entry, body && (() => {
-      const full = el("div", "markdown");
-      full.append(renderMarkdown(body));
-      return full;
-    })), event);
+  received(event) {
+    this.closeStream();
+    for (const message of receivedMessages(event)) {
+      if (!event.parent) this.endRound();
+      const entry = this.message("incoming", {
+        ...message, who: message.from, glyph: G.from, note: message.state, tone: TONES[message.state],
+      });
+      this.put(entry, event);
+    }
+  }
+
+  // Under a call that sent a message, the message; the call's own row would
+  // only say so again.
+  sent(call, event) {
+    const message = sentMessage(call.name, call.input, call.output);
+    if (!message) return;
+    call.entry.classList.add("sends");
+    call.entry.insertBefore(this.message("sent", {
+      ...message, who: message.to, glyph: message.brief ? G.brief : G.to, note: message.model, time: event.time,
+    }), call.under);
+  }
+
+  hueOf(who) {
+    if (!this.hues.has(who)) this.hues.set(who, this.hues.size % HUES);
+    return this.hues.get(who);
+  }
+
+  // One session's words to another: who, and a link to them; how it went; when.
+  message(way, {who, session, glyph, note, tone, time, text}) {
+    this.messages++;
+    const entry = el("div", `entry message ${way}`);
+    entry.dataset.hue = this.hueOf(who);
+    if (tone) entry.dataset.tone = tone;
+    const id = this.sessionOf(session, who);
+    const name = el(id ? "button" : "span", "who", `${glyph} ${who}`);
+    if (id) {
+      name.title = `Open ${who}`;
+      name.onclick = () => this.visit(id);
+    }
+    const head = el("div", "head"), body = el("div", "quote markdown");
+    head.append(name);
+    if (note) head.append(el("span", "state", note));
+    if (time) head.append(el("time", "", clock(time)));
+    body.append(renderMarkdown(text));
+    entry.append(head, body);
+    if (text.length > QUOTE_LENGTH || text.split("\n").filter(line => line.trim()).length > QUOTE_LINES) {
+      const more = el("button", "more", "… more");
+      const toggle = () => {
+        const open = entry.classList.toggle("open");
+        more.textContent = open ? "less" : "… more";
+        more.setAttribute("aria-expanded", String(open));
+      };
+      more.setAttribute("aria-expanded", "false");
+      more.onclick = toggle;
+      entry.classList.add("long");
+      entry.append(more);
+      body.onclick = event => {
+        if (!event.target.closest("a, audio, video, button, .media-card") && !getSelection().toString()) toggle();
+      };
+    }
+    return entry;
   }
 
   streamText(event, kind) {
@@ -322,6 +370,7 @@ export class Chat {
     } else {
       const ended = toolEnded(call.name, call.input, call.row, call.output, event.state);
       if (ended) fillRow(call.rowNode, ended, call.row);
+      this.sent(call, event);
     }
   }
 

@@ -55,19 +55,37 @@ lists every module for preloading, so add new ones there.
 - `app.js` connects navigation and user actions to the service.
   `protocol.js` handles transport. `session.js` merges paged history,
   live events and the worker roster for the open conversation.
-- `list.js` derives board order, labels and counts from session snapshots.
+- `list.js` derives the inbox's sections, order and labels from session
+  snapshots, `entry.js` the words of one entry. `seen.js` says what is unread.
   `indexRows` reads every session, so `app.js` keeps its result until
   `applyRows` changes one. `buildListView` runs on each paint and letter
   searched, and reads only the roots.
-  `board.js` updates the corresponding DOM rows. Replace changed row
-  objects instead of mutating them so the board can reuse unchanged rows.
-  `search.js` handles the board's search keys.
-- `chat.js` renders the transcript. `rows.js` formats tool calls and
+  `inbox.js` updates the corresponding DOM rows. Replace changed row
+  objects instead of mutating them so the inbox can reuse unchanged rows.
+  `search.js` handles the inbox's search keys.
+- `chat.js` renders the transcript. `messages.js` finds what sessions wrote
+  to each other in it. `rows.js` formats tool calls and
   `output.js` tracks their live previews. `markdown.js` reuses completed
   blocks during streaming and renders the whole reply on completion.
 - `pending.js` derives approval choices and answer payloads and keeps
   input state per request. `media.js` classifies attachments and extracts
   local references. `images.js` handles previews, uploads and playback.
+
+- `style.css` names its colours after what they are for in Romacs and holds
+  the values of its `rum` theme. Every inbox entry has three lines of fixed
+  height, and `tests/browser/inbox.test.mjs` holds it to that.
+
+## Inbox
+
+What needs you comes first, then pinned sessions, work under way, and the
+rest by day. A session is unread when a turn ended that neither Romacs nor
+this browser has shown, and it is no longer at work. Opening it reads it.
+Hold an entry, or right-click it, to mark it, pin it or rename it. Swipe it
+left to settle it. **Settle** in the header settles what is finished and read.
+
+In a session, the envelope counts the messages between agents in the turns
+loaded. Tap it to narrow the transcript to them, and tap a name to open that
+session.
 
 ## Commands and media
 
@@ -75,7 +93,7 @@ Tap **M-x** or press Alt+X or Ctrl/Cmd+K outside text fields. Type part of a com
 project or session title. Use arrows or Ctrl+N/P to choose, Enter to
 run, and Escape or Ctrl+G to cancel. Ctrl/Cmd+Enter sends a message.
 
-With the board on screen, press `/` outside text fields, or Ctrl+S anywhere, to
+With the inbox on screen, press `/` outside text fields, or Ctrl+S anywhere, to
 search. A session matches when its title, project, provider and model
 contain every word, in any order. Enter goes to the results, where arrows,
 Ctrl+N/P or Ctrl+S move and Enter opens. Escape or Ctrl+G clears the
@@ -111,13 +129,14 @@ Markdown links. The agent needs access to those paths and suitable tools.
 
 ## Browser storage
 
-The browser stores the project picker and a session board snapshot in
+The browser stores the project picker and an inbox snapshot in
 IndexedDB. This includes session titles, paths and activity. After the
-service confirms its generation, the client can show the saved board
+service confirms its generation, the client can show the saved inbox
 while fetching changes since its revision. Clearing site data removes
 the snapshots. If storage is unavailable the client requests the full list.
 
-Unsent text is stored in this browser’s local storage per conversation.
+What you read, mark and pin is kept in this browser alone: Romacs does not
+know of it. Unsent text is stored in this browser’s local storage per conversation.
 New chats have a separate draft and remember their project and model.
 Unsent attachments are not restored on reload. Select text in an assistant reply and
 tap Quote to insert it into the draft without sending.

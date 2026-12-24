@@ -1,6 +1,8 @@
 import {finishLaunch} from "./launch.js";
 import {$, el} from "./dom.js";
-import {makeBoard, ago, dot} from "./board.js";
+import {makeInbox, dot} from "./inbox.js";
+import {ago, activityOf, titleOf} from "./entry.js";
+import {isUnread, markRead, markUnread} from "./seen.js";
 import {initCommands} from "./commands.js";
 import {initCompletion} from "./completion.js";
 import {composerTray, messageParts} from "./attachments.js";
@@ -28,7 +30,7 @@ import {initLightbox} from "./images.js";
 
 /* State */
 const rows = new Map();          // id -> row; only applyRows changes it
-let index = null;                // what the board derives from the rows, until one changes
+let index = null;                // what the inbox derives from the rows, until one changes
 let list = {status: "loading", error: null, revision: null, generation: null, seq: 0};
 const recent = new Map();
 let checkpoint = cached("board");
@@ -36,7 +38,14 @@ let heldRows = null;
 let open = null;                 // the followed session
 let query = "";
 let settledView = !!(window.history.state && window.history.state.settled);  // the Settled section shows
-const chat = new Chat($("events"), followLatest);
+const chat = new Chat($("events"), {painted: followLatest, sessionOf, visit});
+
+// The session a message names: by its id, or by a title only one has.
+function sessionOf(id, title) {
+  if (id) return rows.has(id) && id !== open?.id ? id : null;
+  const named = [...rows.values()].filter(row => row.title === title);
+  return named.length === 1 ? named[0].id : null;
+}
 
 let outstanding = 0;
 const renderActivity = activityPanel($("activity"), {
@@ -110,7 +119,7 @@ async function watch() {
     }
     drawList();
     // Checkpoint once per subscription, never per streaming event, and after
-    // the board has painted: copying every row holds the page.
+    // the inbox has painted: copying every row holds the page.
     if (reset || reply.rows.length || reply.removed.length || pending.length) setTimeout(checkpointBoard, 300);
   } catch (err) {
     if (mine !== list.seq) return;
@@ -156,12 +165,12 @@ function errorBox(headline, detail, onRetry) {
   return box;
 }
 
-const sessionBoard = makeBoard($("rows"), {visit, settle, rowActions, redraw: drawList, isPinned});
+const inbox = makeInbox($("rows"), {visit, settle, rowActions, redraw: drawList, isPinned, isUnread});
 
 let finished = [];
 function paintList() {
   if (rows.size || list.status !== "loading") finishLaunch();
-  finished = sessionBoard.render(index ??= indexRows(rows), {query, settledView, current: open?.id, ready: list.status === "ready"});
+  finished = inbox.render(index ??= indexRows(rows), {query, settledView, current: open?.id, ready: list.status === "ready"});
   if (rows.size) return;
   if (list.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", list.error, watch));
   if (list.status === "loading") $("rows").replaceChildren(el("p", "empty", "Loading sessions…"));
@@ -170,7 +179,7 @@ function paintList() {
 function settleFinished() {
   const sweep = finished.slice();
   actions(`Settle ${sweep.length} finished sessions?`,
-    "Completed and idle threads leave the list for Settled. Pinned ones and any that need you or work stay.",
+    "Finished sessions leave the inbox for Settled. Those unread, pinned, at work or waiting on you stay.",
     [[`Settle ${sweep.length}`, () => settleAll(sweep), true]]);
 }
 
@@ -184,7 +193,7 @@ async function settleAll(confirmed) {
   notice(failed ? `Settled ${sweep.length - failed}; ${failed} could not be.` : `Settled ${sweep.length}.`);
 }
 
-/* The Settled section, as the board's toggle shows it: a history step, so
+/* The Settled section, as the Romacs board shows it: a history step, so
    back returns to the active list. */
 function toggleSettled() {
   if (settledView) return window.history.back();
@@ -194,7 +203,7 @@ function toggleSettled() {
   scrollTo(0, 0);
 }
 
-/* Settling: hiding a thread in Settled until brought back, as the board's
+/* Settling: hiding a thread in Settled until brought back, as the Romacs board's
    key does.  The list's own update then moves it. */
 async function settle(id, on) {
   try {
@@ -211,8 +220,10 @@ async function settle(id, on) {
 function rowActions(row, detail) {
   const on = !isSettled(row);
   const pin = isPinned("session", row.id);
-  actions(row.title || "Untitled session", detail, [
+  const unread = isUnread(row);
+  actions(titleOf(row), detail, [
     ["Rename", () => openRename(row)],
+    ...(row.parent || !on ? [] : [[unread ? "Mark read" : "Mark unread", () => { (unread ? markRead : markUnread)(row); drawList(); }]]),
     [pin ? "Unpin" : "Pin", () => { togglePin("session", row.id); drawList(); }],
     [on ? "Settle" : "Bring back", () => settle(row.id, on), true],
   ]);
@@ -270,7 +281,7 @@ function actions(title, note, choices) {
 /* One session, followed */
 /* Navigation: each session opened is a step of the browser's history, so
    its back (the phone's edge swipe, its back button) returns to where it
-   came from: the board, or the session before. */
+   came from: the inbox, or the session before. */
 function visit(id) {
   if (open && open.id === id) return;
   const depth = (window.history.state && window.history.state.depth || 0) + 1;
@@ -278,7 +289,7 @@ function visit(id) {
   follow(id);
 }
 
-function board() {
+function showInbox() {
   leaveSession();
   document.body.dataset.view = "list";
   // At once: the browser puts back the place in the list, which must be there.
@@ -291,7 +302,7 @@ addEventListener("popstate", event => {
   const state = event.state || {};
   settledView = !!state.settled;
   if (state.draft) draft();
-  else if (!state.id) board();
+  else if (!state.id) showInbox();
   else if (open && open.id === state.id) drawList();
   else follow(state.id);
 });
@@ -303,6 +314,7 @@ async function follow(id, retry = true) {
   if (previous && retry) previous.remember(recent, readingPosition());
   if (!previous) {
     leaveSession();
+    narrow(false);
     $("message").value = readDraft(id);
     selectedSkills = draftSkills(id, $("message").value);
   }
@@ -373,6 +385,7 @@ function drawTranscript(history) {
   if (history.historyUnsupported) chat.note({}, "History isn't served for this session — showing live events.");
   for (const unit of history.units) for (const event of unit.events) chat.draw(event);
   if (chat.stream) chat.flushNow(chat.stream);
+  drawNarrow();
 }
 
 function redraw() {
@@ -383,7 +396,7 @@ function redraw() {
 
 function drawMeta() {
   const row = open && (open.row || rows.get(open.id));
-  $("title").textContent = row ? row.title || "Untitled session" : "";
+  $("title").textContent = row ? titleOf(row) : "";
   const meta = [];
   if (row) {
     const [word] = stateOf(row);
@@ -391,7 +404,7 @@ function drawMeta() {
     const state = el("span", null, status);
     if (row.activity) {
       state.title = row.activity;
-      state.append(el("span", "detail", ": " + row.activity));
+      state.append(el("span", "detail", ": " + activityOf(row)));
     }
     meta.push(dot(row), state);
     if (outstanding) meta.push(el("span", "sep", "·"), el("span", "pending-count", `${outstanding} subagent${outstanding === 1 ? "" : "s"} pending`));
@@ -412,6 +425,7 @@ function drawHeader() {
     invalidate();
   }
   composerRow = row;
+  if (row && !document.hidden) markRead(row);
   drawMeta();
   drawComposer();
   renderActivity(open, rows);
@@ -455,6 +469,7 @@ function sessionChanged(change, events) {
     case "events": {
       for (const event of events) chat.draw(event);
       chat.paintSoon();
+      drawNarrow();
       if (!pinned) $("latest").dataset.news = "true";
       // Streaming text changes neither the worker roster nor its jump targets.
       if (events.some(e => e.type !== "delta" && e.type !== "thinking" && e.type !== "tool-output")) {
@@ -670,6 +685,7 @@ function leaveSession() {
   renderActivity(null, rows);
   tray.clear();
   chat.reset();
+  drawNarrow();
   threadStatus(null);
 }
 
@@ -686,6 +702,24 @@ function draft(from) {
   drawList();
   newChat.show(from);
 }
+
+/* Narrowing the transcript to what sessions say to each other */
+function narrow(on = !$("events").classList.contains("narrowed")) {
+  $("events").classList.toggle("narrowed", on);
+  $("narrow").setAttribute("aria-pressed", String(on));
+  drawNarrow();
+  if (open) toEnd();
+}
+
+function drawNarrow() {
+  const on = $("events").classList.contains("narrowed");
+  $("narrow").hidden = !on && !chat.messages;
+  $("narrow-count").textContent = chat.messages;
+  $("narrowed").hidden = !on;
+  $("narrowed-count").textContent = `${chat.messages} message${chat.messages === 1 ? "" : "s"} between agents`;
+}
+$("narrow").onclick = () => narrow();
+$("widen").onclick = () => narrow(false);
 
 /* Small things */
 for (const button of document.querySelectorAll(".paste")) {
@@ -740,20 +774,21 @@ new ResizeObserver(() => {
 }).observe(scroller);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
-  sessionBoard.refreshTimes();
+  if (open) drawHeader();
+  inbox.refreshTimes();
   client.wake();
   if (list.status === "error") watch();
 });
 addEventListener("online", () => client.wake());
-setInterval(() => { if (!document.hidden) sessionBoard.refreshTimes(); }, 30000);
+setInterval(() => { if (!document.hidden) inbox.refreshTimes(); }, 30000);
 
-// The arrow goes to the board, back past every session opened since.
-const toBoard = () => {
+// The arrow goes to the inbox, back past every session opened since.
+const toInbox = () => {
   const depth = window.history.state && window.history.state.depth;
-  if (depth) window.history.go(-depth); else board();
+  if (depth) window.history.go(-depth); else showInbox();
 };
-$("back").onclick = toBoard;
-$("draft-back").onclick = toBoard;
+$("back").onclick = toInbox;
+$("draft-back").onclick = toInbox;
 $("earlier").onclick = () => earlier().catch(err => notice(err.message));
 $("composer").onsubmit = event => { event.preventDefault(); submit(); };
 
@@ -816,4 +851,4 @@ initSearch({field: $("query"), list: $("rows"), paint: paintList,
   search(text) { query = text.trim(); drawList(); }});
 
 drawList();
-initCommands({rows, visit, board: toBoard, latest: toEnd});
+initCommands({rows, visit, inbox: toInbox, latest: toEnd});

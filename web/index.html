@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#101012">
+<meta name="theme-color" content="#0c0c0c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,15 +12,15 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg?v=romacs" sizes="any" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=romacs">
+<link rel="preload" href="/iosevka-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/board.css">
+<link rel="stylesheet" href="/inbox.css">
 <link rel="stylesheet" href="/thread.css">
 <link rel="stylesheet" href="/commands.css">
 <link rel="stylesheet" href="/media.css">
 <link rel="stylesheet" href="/completion.css">
 <link rel="modulepreload" href="/activity.js">
 <link rel="modulepreload" href="/attachments.js">
-<link rel="modulepreload" href="/board.js">
 <link rel="modulepreload" href="/cache.js">
 <link rel="modulepreload" href="/chat.js">
 <link rel="modulepreload" href="/clipboard.js">
@@ -29,10 +29,13 @@
 <link rel="modulepreload" href="/dom.js">
 <link rel="modulepreload" href="/draft.js">
 <link rel="modulepreload" href="/drafts.js">
+<link rel="modulepreload" href="/entry.js">
 <link rel="modulepreload" href="/images.js">
+<link rel="modulepreload" href="/inbox.js">
 <link rel="modulepreload" href="/list.js">
 <link rel="modulepreload" href="/markdown.js">
 <link rel="modulepreload" href="/media.js">
+<link rel="modulepreload" href="/messages.js">
 <link rel="modulepreload" href="/models.js">
 <link rel="modulepreload" href="/notice.js">
 <link rel="modulepreload" href="/output.js">
@@ -42,6 +45,7 @@
 <link rel="modulepreload" href="/quote.js">
 <link rel="modulepreload" href="/rows.js">
 <link rel="modulepreload" href="/search.js">
+<link rel="modulepreload" href="/seen.js">
 <link rel="modulepreload" href="/session.js">
 <link rel="modulepreload" href="/swipe.js">
 <link rel="modulepreload" href="/text-width.js">
@@ -63,38 +67,41 @@
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 12h6m-6 4h4"/></symbol>
   <symbol id="i-quote" viewBox="0 0 24 24"><path d="M4 6v12M9 8h11M9 12h11M9 16h7"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 5"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3.5 6.5 8.5 7 8.5-7"/></symbol>
 </svg>
 
 <aside id="list" class="sidebar">
-  <header class="sidebar-head">
-    <span class="brand"><img class="brand-mark" src="/icon.svg" alt="">Romacs</span>
-    <button type="button" class="mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog">M-x</button>
-    <button type="button" id="new" class="icon" aria-label="New session" title="New session"><svg><use href="#i-new"/></svg></button>
+  <header class="header-line sidebar-head">
+    <img class="brand-mark" src="/icon.svg" alt="">
+    <h2 id="list-label" class="buffer-name">Inbox</h2>
+    <span id="unread" class="unread-count"></span>
+    <span class="grow"></span>
+    <button type="button" id="settle-finished" class="link" hidden></button>
+    <button type="button" id="settled" class="link" hidden></button>
   </header>
   <form id="search" class="search">
     <svg><use href="#i-search"/></svg>
-    <input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search sessions" enterkeyhint="search" aria-keyshortcuts="/ Control+S">
+    <input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search" enterkeyhint="search" aria-keyshortcuts="/ Control+S">
     <label for="query" title="Search (/ or Ctrl+S)">/</label>
   </form>
-  <div class="label-row">
-    <h2 id="list-label" class="label">Sessions</h2>
-    <span id="list-tallies" class="tallies"></span>
-    <span class="grow"></span>
-    <button type="button" id="settle-finished" class="settled-toggle" hidden></button>
-    <button type="button" id="settled" class="settled-toggle" hidden></button>
-  </div>
   <nav id="rows" aria-label="Sessions"></nav>
+  <footer class="mode-line">
+    <button type="button" id="new" class="compose" title="New session"><svg><use href="#i-new"/></svg>New session</button>
+    <span class="grow"></span>
+    <button type="button" class="mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog">M-x</button>
+  </footer>
 </aside>
 
 <main id="thread">
-  <header class="bar">
-    <button id="back" class="icon back" aria-label="Back to sessions"><svg><use href="#i-back"/></svg></button>
+  <header class="header-line bar">
+    <button id="back" class="icon back" aria-label="Back to the inbox"><svg><use href="#i-back"/></svg></button>
     <div class="heading">
       <h1><button id="title" type="button" class="title-edit" title="Click to rename"></button></h1>
       <p id="meta"></p>
     </div>
-    <button type="button" class="mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog">M-x</button>
+    <button type="button" id="narrow" class="narrow" aria-pressed="false" title="Narrow to messages between agents" hidden><svg aria-hidden="true"><use href="#i-mail"/></svg><span id="narrow-count"></span><span class="visually-hidden">messages between agents</span></button>
   </header>
+  <div id="narrowed" class="narrowed-line" hidden><span id="narrowed-count"></span><button type="button" id="widen" class="link">Widen</button></div>
   <div id="thread-status" role="status"></div>
   <div id="scroller" class="scroller">
     <div class="column">
@@ -111,52 +118,57 @@
       <div id="queue"></div>
     </div>
     <div class="composer-card">
-      <div id="attachments" class="attach-tray"></div>
-      <textarea id="message" class="prompt" rows="1" maxlength="100000" aria-label="Message" placeholder="Message Romacs…" enterkeyhint="enter"></textarea>
-      <div class="composer-tools">
-        <div class="composer-left">
-          <input id="attach-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/mp4,video/mp4,video/webm,.wav,.m4a,.ogg" multiple hidden>
-          <button type="button" id="attach" class="attach-btn" aria-label="Attach media" title="Attach media"><svg><use href="#i-image"/></svg></button>
-          <button type="button" class="attach-btn paste" aria-label="Paste text" title="Paste text"><svg><use href="#i-paste"/></svg></button>
-          <button type="button" id="model" class="chip" aria-label="Model"></button>
+        <div id="attachments" class="attach-tray"></div>
+        <div class="prompt-row">
+          <span class="caret-mark" aria-hidden="true">❯</span>
+          <textarea id="message" class="prompt" rows="1" maxlength="100000" aria-label="Message" placeholder="Message…" enterkeyhint="enter"></textarea>
+          <button id="send" class="send" data-mode="send" aria-label="Send" title="Send · hold to queue"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
         </div>
-        <button id="send" class="send" data-mode="send" aria-label="Send" title="Send · hold to queue"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
       </div>
-    </div>
   </form>
+  <footer class="mode-line">
+    <input id="attach-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/mp4,video/mp4,video/webm,.wav,.m4a,.ogg" multiple hidden>
+    <button type="button" id="model" class="chip" aria-label="Model"></button>
+    <span class="grow"></span>
+    <button type="button" id="attach" class="mode-tool" aria-label="Attach media" title="Attach media"><svg><use href="#i-image"/></svg></button>
+    <button type="button" class="mode-tool paste" form="composer" aria-label="Paste text" title="Paste text"><svg><use href="#i-paste"/></svg></button>
+    <button type="button" class="mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog">M-x</button>
+  </footer>
 </main>
 
 <main id="draft">
-  <header class="bar">
-    <button id="draft-back" class="icon back" aria-label="Back to sessions"><svg><use href="#i-back"/></svg></button>
+  <header class="header-line bar">
+    <button id="draft-back" class="icon back" aria-label="Back to the inbox"><svg><use href="#i-back"/></svg></button>
     <div class="heading"><h1 class="bar-title">New session</h1></div>
-    <button type="button" class="mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog">M-x</button>
   </header>
   <div class="draft-center">
     <img class="brand-mark draft-mark" src="/icon.svg" alt="">
-    <h2 class="draft-hero">Project · <span class="nowrap"><button type="button" id="draft-project" class="draft-project">a project</button></span></h2>
-    <form id="draft-composer" class="composer">
-      <div class="composer-card">
+    <h2 class="draft-hero">Start in <span class="nowrap"><button type="button" id="draft-project" class="draft-project">a project</button></span></h2>
+  </div>
+  <form id="draft-composer" class="composer">
+    <div class="composer-card">
         <div id="draft-attachments" class="attach-tray"></div>
-        <textarea id="draft-message" class="prompt" rows="1" maxlength="100000" aria-label="First message" placeholder="Ask Romacs anything…" enterkeyhint="enter"></textarea>
-        <div class="composer-tools">
-          <div class="composer-left">
-            <input id="draft-attach-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/mp4,video/mp4,video/webm,.wav,.m4a,.ogg" multiple hidden>
-          <button type="button" id="draft-attach" class="attach-btn" aria-label="Attach media" title="Attach media"><svg><use href="#i-image"/></svg></button>
-          <button type="button" class="attach-btn paste" aria-label="Paste text" title="Paste text"><svg><use href="#i-paste"/></svg></button>
-            <button type="button" id="draft-model" class="chip" aria-label="Model"></button>
-          </div>
+        <div class="prompt-row">
+          <span class="caret-mark" aria-hidden="true">❯</span>
+          <textarea id="draft-message" class="prompt" rows="1" maxlength="100000" aria-label="First message" placeholder="What should it do?" enterkeyhint="enter"></textarea>
           <button id="draft-send" class="send" aria-label="Start"><svg class="i-send"><use href="#i-up"/></svg></button>
         </div>
       </div>
-    </form>
-  </div>
+  </form>
+  <footer class="mode-line">
+    <input id="draft-attach-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/mp4,video/mp4,video/webm,.wav,.m4a,.ogg" multiple hidden>
+    <button type="button" id="draft-model" class="chip" aria-label="Model"></button>
+    <span class="grow"></span>
+    <button type="button" id="draft-attach" class="mode-tool" aria-label="Attach media" title="Attach media"><svg><use href="#i-image"/></svg></button>
+    <button type="button" class="mode-tool paste" form="draft-composer" aria-label="Paste text" title="Paste text"><svg><use href="#i-paste"/></svg></button>
+    <button type="button" class="mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog">M-x</button>
+  </footer>
 </main>
 
 <section class="empty-main">
   <img class="brand-mark big" src="/icon.svg" alt="">
-  <p>Select a session, or start a new one.</p>
-  <p class="empty-hint"><kbd>Alt+X</kbd> commands &amp; sessions</p>
+  <p>Nothing open.</p>
+  <p class="empty-hint"><kbd>/</kbd> search <kbd>M-x</kbd> commands and sessions</p>
 </section>
 
 <dialog id="projects" class="sheet" aria-label="Choose project">
@@ -234,6 +246,7 @@
   <header>
     <label for="command-query">M-x</label>
     <input id="command-query" role="combobox" aria-expanded="true" aria-controls="completions" placeholder="Command or session" autocomplete="off" autofocus>
+    <span class="of" aria-hidden="true"></span>
     <button type="button" aria-label="Close commands">×</button>
   </header>
   <ul id="completions" role="listbox" aria-label="Matches"></ul>

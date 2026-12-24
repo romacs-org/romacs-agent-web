@@ -1,6 +1,8 @@
 import {projectOf, stateOf} from "./list.js";
+import {titleOf} from "./entry.js";
+import {el} from "./dom.js";
 
-export function initCommands({rows, visit, board, latest}) {
+export function initCommands({rows, visit, inbox, latest}) {
   const dialog = document.getElementById("commands");
   const input = dialog.querySelector("input");
   const list = dialog.querySelector("ul");
@@ -16,7 +18,7 @@ export function initCommands({rows, visit, board, latest}) {
     if (view !== "draft") add("New session", click("new"));
     if (view !== "list") {
       const prefix = view === "draft" ? "draft-" : "";
-      add("Session board", board);
+      add("Inbox", inbox);
       add("Choose model", click(prefix + "model"));
       add("Attach media", click(prefix + "attach"));
       add("Focus composer", () => document.getElementById(prefix + "message").focus());
@@ -25,9 +27,11 @@ export function initCommands({rows, visit, board, latest}) {
     if (view === "thread") {
       add("Rename session", click("title"));
       add("Jump to latest", latest);
+      const narrow = document.getElementById("narrow");
+      if (!narrow.hidden) add(narrow.ariaPressed === "true" ? "Widen" : "Narrow to messages between agents", click("narrow"));
     }
     for (const row of [...rows.values()].sort((a, b) => b.last_time - a.last_time)) {
-      add(row.title || "Untitled session", () => visit(row.id), projectOf(row) + " · " + stateOf(row)[0]);
+      add(titleOf(row), () => visit(row.id), projectOf(row) + " · " + stateOf(row)[0]);
     }
     return items;
   }
@@ -51,25 +55,31 @@ export function initCommands({rows, visit, board, latest}) {
 
   function render() {
     const words = input.value.toLowerCase().trim().split(/\s+/);
-    choices = all.filter(({text}) => words.every(word => text.includes(word))).slice(0, 60);
+    const found = all.filter(({text}) => words.every(word => text.includes(word)));
+    choices = found.slice(0, 60);
+    dialog.querySelector(".of").textContent = `${found.length}/${all.length}`;
     input.setAttribute("aria-expanded", String(choices.length > 0));
     input.removeAttribute("aria-activedescendant");
     list.replaceChildren(...choices.map(({name, detail}, index) => {
       const option = document.createElement("li");
       option.role = "option";
       option.id = "command-" + index;
-      option.textContent = name;
-      if (detail) {
-        const note = document.createElement("small");
-        note.textContent = detail;
-        option.append(note);
-      }
+      option.append(el("span", "", name));
+      if (detail) option.append(el("small", "", detail));
       option.onclick = () => run(index);
       return option;
     }));
     dialog.querySelector("p").hidden = !!choices.length;
     select(0);
   }
+
+  // Above the keyboard also where the page does not shrink for it (iOS).
+  function dock() {
+    const view = window.visualViewport;
+    if (view) dialog.style.setProperty("--keyboard", `${Math.max(0, Math.round(innerHeight - view.height - view.offsetTop))}px`);
+  }
+  window.visualViewport?.addEventListener("resize", dock);
+  window.visualViewport?.addEventListener("scroll", dock);
 
   function show() {
     if (dialog.open || document.querySelector(".sheet[open]")) return;

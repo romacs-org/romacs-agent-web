@@ -27,7 +27,7 @@ export async function createBrowserHarness() {
         return route.fulfill({json: relay.getWorkflows(url.searchParams.get("id"))});
       }
       const file = url.pathname.slice(1) || "index.html";
-      if (!/^[\w.-]+\.(js|css|html|frag|png|svg|webmanifest)$/.test(file)) return route.abort();
+      if (!/^[\w.-]+\.(js|css|html|frag|png|svg|woff2|webmanifest)$/.test(file)) return route.abort();
       return route.fulfill({path: fileURLToPath(new URL(file, web))});
     });
     await page.goto("https://romacs.test/");

@@ -41,9 +41,10 @@ TYPES = {
     ".webmanifest": "application/manifest+json; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".woff2": "font/woff2",
     ".frag": "text/plain; charset=utf-8",
 }
-COMPRESSIBLE = TYPES.keys() - {".png"}
+COMPRESSIBLE = TYPES.keys() - {".png", ".woff2"}
 
 detect_image_type = media.detect_image_type
 resolve_image_file = media.resolve_image_file

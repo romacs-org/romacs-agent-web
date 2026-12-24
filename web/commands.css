@@ -1,121 +1,31 @@
-/* Romacs M-x keycap trigger and floating command palette */
-
-.mx {
-  flex: none;
-  display: inline-flex; align-items: center; justify-content: center;
-  min-height: 2.625rem; min-width: 2.75rem; padding: 0 0.625rem;
-  border: 1px solid var(--line-strong);
-  border-bottom-width: 2px;
-  border-radius: var(--r-sm);
-  background: var(--surface-raised);
-  font: 650 0.8125rem/1 var(--font-mono);
-  letter-spacing: -0.02em;
-  color: var(--amber);
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-.mx:hover, .mx:focus-visible {
-  background: var(--surface-hover);
-  border-color: var(--cobalt);
-  color: var(--ink-strong);
-}
-.sidebar-head .mx { margin-left: auto; }
+/* The minibuffer: M-x opens it over the mode line, with its matches under it */
 
 #commands {
-  padding: 0;
-  margin: min(10dvh, 4.5rem) auto auto;
-  width: min(94vw, 38rem);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  background: var(--surface-float);
-  color: var(--ink);
-  box-shadow:
-    0 24px 56px -12px rgb(0 0 0 / 84%),
-    inset 0 1px 0 rgb(255 255 255 / 7%);
-  overflow: hidden;
+  --keyboard: 0px;
+  position: fixed; inset: auto 0 var(--keyboard); width: 100%; max-width: none; margin: 0; padding: 0;
+  border: 0; border-top: 1px solid var(--card-selected-edge);
+  background: var(--bg); color: var(--ink);
 }
-#commands::backdrop {
-  background: rgb(5 7 11 / 74%);
-  backdrop-filter: blur(8px);
-}
-#commands header {
-  display: flex; align-items: center; gap: 0.625rem;
-  padding: 0.375rem 0.375rem 0.375rem 0.875rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-}
-#commands label {
-  flex: none;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--amber) 42%, var(--line-strong));
-  border-radius: var(--r-xs);
-  background: color-mix(in srgb, var(--amber) 14%, var(--surface-raised));
-  font: 700 0.8125rem/1 var(--font-mono);
-  color: var(--amber);
-}
-#commands input {
-  flex: 1; min-width: 0;
-  font-size: 16px; line-height: 1.4;
-  background: none; color: var(--ink-strong);
-  padding: 0.625rem 0.25rem; outline: none; border: 0;
-}
-#commands input::placeholder { color: var(--ink-subtle); }
-#commands button {
-  flex: none; display: grid; place-items: center;
-  width: 2.5rem; height: 2.5rem;
-  border-radius: var(--r-sm);
-  color: var(--ink-muted); font-size: 1.25rem; line-height: 1;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-#commands button:hover { background: var(--wash-strong); color: var(--ink-strong); }
-
-#commands ul {
-  margin: 0; padding: 0.375rem;
-  list-style: none; overflow-y: auto; max-height: 54dvh;
-  display: flex; flex-direction: column; gap: 2px;
-}
+#commands::backdrop { background: rgb(0 0 0 / 55%); }
+#commands header { display: flex; align-items: center; gap: 1ch; height: 3rem; padding-left: 0.875rem; }
+#commands label { flex: none; font-weight: 700; color: var(--prompt); }
+#commands input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-size: 1rem; }
+#commands .of { flex: none; min-width: 9ch; text-align: right; font-size: var(--small); color: var(--shadow); font-variant-numeric: tabular-nums; }
+#commands button { flex: none; width: 2.75rem; height: 100%; color: var(--note); font-size: 1.25rem; }
+/* As high whatever it holds: the prompt stays where it is while you type. */
+#commands ul { height: min(22rem, 46dvh); margin: 0; padding: 0 0.375rem calc(0.375rem + env(safe-area-inset-bottom)); overflow-y: auto; list-style: none; }
 #commands li {
-  flex: none;
-  position: relative; overflow: hidden;
-  padding: 0.625rem 0.875rem;
-  min-height: 2.875rem;
-  border-radius: var(--r-sm);
-  font-size: 0.9375rem; font-weight: 500; line-height: 1.35;
-  color: var(--ink-strong);
-  overflow-wrap: anywhere; cursor: pointer;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 2ch;
+  padding: 0.625rem 0.5rem; border-radius: var(--r); line-height: 1.5rem; white-space: nowrap; cursor: pointer;
 }
-#commands li[aria-selected="true"] {
-  background: var(--surface-hover);
-  color: var(--ink-strong);
-}
-#commands li[aria-selected="true"]::before {
-  content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
-  background: var(--cobalt);
-}
-#commands li:not(:has(small)):has(+ li small) { margin-bottom: 2rem; overflow: visible; }
-#commands li:not(:has(small)):has(+ li small)::after {
-  content: "Sessions"; position: absolute; top: 100%; left: 0; right: 0;
-  padding: 0.625rem 0.875rem 0; pointer-events: none;
-  color: var(--ink-muted); font: 600 0.6875rem var(--font-mono);
-  text-transform: uppercase; letter-spacing: 0.08em;
-}
-#commands li:not(:has(small)) + li:has(small) {
-  border-top: 1px solid var(--line);
-  border-top-left-radius: 0; border-top-right-radius: 0;
-  padding-top: 0.75rem;
-}
-#commands small {
-  display: block; margin-top: 0.1875rem;
-  font-family: var(--font-mono); font-size: 0.78125rem; font-weight: 400;
-  color: var(--ink-muted);
-}
-#commands p {
-  padding: 1.25rem 1rem; text-align: center;
-  font-size: 0.875rem; color: var(--ink-muted);
-}
+#commands li > span { min-width: 8ch; overflow: hidden; text-overflow: ellipsis; }
+#commands li[aria-selected="true"] { background: var(--card-user); }
+#commands li[aria-selected="true"] > span { font-weight: 700; }
+#commands small { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-size: var(--small); color: var(--note); }
+#commands p { position: absolute; top: 3.75rem; left: 0.875rem; color: var(--note); }
 
 @media (min-width: 768px) {
-  .bar .mx { display: none; }
-  .mx { min-height: 2rem; min-width: 2.5rem; font-size: 0.75rem; }
+  #commands header { height: 2.5rem; }
   #commands input { font-size: 0.9375rem; }
-  #commands li { font-size: 0.875rem; min-height: 2.625rem; }
+  #commands li { padding-block: 0.25rem; }
 }

@@ -1,8 +1,8 @@
-// The board's search from the keyboard, as in Romacs: `/' filters while you
+// The inbox's search from the keyboard, as in Romacs: `/' filters while you
 // type, Enter goes to the results, C-s starts a search or takes its next
 // match, and Escape or C-g quits it back to where you were.
 
-const STOPS = ".row-body, button.row-title, .show-more";
+const STOPS = ".row-body, .show-more";
 const plain = event => !event.ctrlKey && !event.altKey && !event.metaKey;
 // By its place on the keyboard when the layout is not a Latin one.
 const ctrl = (event, letter) =>

@@ -1,4 +1,4 @@
-// A board checkpoint includes every row at its revision. Loading only the
+// An inbox checkpoint includes every row at its revision. Loading only the
 // visible rows would lose unchanged sessions on the next incremental watch.
 function database() {
   return new Promise(resolve => {

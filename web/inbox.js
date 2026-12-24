@@ -1,19 +1,12 @@
+// The inbox: draws what list.js sorted.  Every entry has one shape: what it
+// is and since when, what it says, where it is and what it does now.
+
 import {$, el} from "./dom.js";
-import {PAGE, URGENT, stateOf, kindOf, isSettled, buildListView} from "./list.js";
+import {PAGE, kindOf, isSettled, buildListView} from "./list.js";
+import {aboutOf, doingOf, statusOf, timeOf, titleOf} from "./entry.js";
 import {swipeable} from "./swipe.js";
 
-const date = new Intl.DateTimeFormat([], {month: "short", day: "numeric"});
-export function ago(t) {
-  if (!t) return "";
-  const s = Math.max(0, Date.now() / 1000 - t);
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
-  const stamp = new Date(t * 1000);
-  return Number.isNaN(stamp.getTime()) ? "" : date.format(stamp);
-}
-
+// A session's mark: its state as a glyph and a colour, both the stylesheet's.
 export function dot(row, kind = kindOf(row)) {
   const node = el("span", "dot");
   node.dataset.kind = kind;
@@ -40,9 +33,9 @@ function settleButton(row, settle) {
 }
 
 function foldButton(row, kids, unfolded, fold) {
-  const toggle = el("button", "count", `${unfolded ? "▾" : "▸"} ⑂ ${kids}`);
+  const toggle = el("button", "count", `${kids} ${unfolded ? "▾" : "▸"}`);
   toggle.setAttribute("aria-expanded", String(unfolded));
-  toggle.setAttribute("aria-label", `${unfolded ? "Hide" : "Show"} ${kids} threads`);
+  toggle.setAttribute("aria-label", `${unfolded ? "Hide" : "Show"} ${kids} thread${kids === 1 ? "" : "s"}`);
   toggle.onclick = event => {
     event.stopPropagation();
     fold(row.id, !unfolded);
@@ -50,40 +43,33 @@ function foldButton(row, kids, unfolded, fold) {
   return toggle;
 }
 
-function rowNode({row, project, projectLabel, depth, kidCount, asking, unfolded, context, current, pinned, settledView},
+function headingNode({heading, count}) {
+  const node = el("h3", "section");
+  node.append(heading, el("span", "held", String(count)));
+  return node;
+}
+
+function rowNode({row, project, projectLabel, depth, kidCount, asking, workers, unfolded, context, current, pinned, unread},
                  {visit, settle, rowActions, fold}) {
   const node = el("div", depth ? "row child" : "row todo");
+  const kind = asking ? "you" : kindOf(row), title = titleOf(row), status = statusOf(row, asking);
   node.dataset.id = row.id;
-  node.style.setProperty("--depth", depth);
+  node.style.setProperty("--depth", Math.min(depth, 3));
   if (current) node.setAttribute("aria-current", "true");
-  if ((context || kindOf(row) === "idle") && !asking) node.classList.add("quiet");
-  const [word] = stateOf(row);
-  const own = row.activity ? `${word}: ${row.activity}` : word;
-  // A folded thread's question would otherwise show nowhere on the board.
-  const status = asking ? `${asking} thread${asking === 1 ? " needs" : "s need"} you · ${own}` : own;
-  node.title = `${row.title || "Untitled session"} · ${project} · ${status}`;
-  node.append(dot(row, asking ? "you" : kindOf(row)));
-  if (depth === 0) {
-    const body = el("button", "row-body");
-    const top = el("span", "row-top");
-    if (pinned) top.append(el("span", "pin", "📌"));
-    top.append(el("span", "row-title", row.title || "Untitled session"));
-    const sub = el("span", "row-sub");
-    if (row.activity) sub.classList.add("has-activity");
-    sub.append(el("span", "row-project", projectLabel));
-    sub.append(el("span", "row-state", isSettled(row) && !settledView && !asking ? "Settled" : status));
-    const when = ago(row.last_time);
-    if (when) sub.append(el("span", "row-time", when));
-    body.append(top, sub);
-    node.append(body);
-    if (kidCount) node.append(foldButton(row, kidCount, unfolded, fold));
-    if (!context) node.append(settleButton(row, settle));
-  } else {
-    if (pinned) node.append(el("span", "pin", "📌"));
-    node.append(el("button", "row-title", row.title || "Untitled session"));
-    if (kidCount) node.append(foldButton(row, kidCount, unfolded, fold));
-    node.append(el("span", "row-time", ago(row.last_time)));
-  }
+  if (unread) node.classList.add("unread");
+  if (context) node.classList.add("context");
+  node.title = `${title} · ${project} · ${status}`;
+
+  const body = el("button", "row-body"), top = el("span", "row-top"), foot = el("span", "row-foot");
+  if (pinned) top.append(el("span", "pin", "📌"));
+  top.append(el("span", "row-title", title), el("span", "row-time", timeOf(row)));
+  foot.append(el("span", "row-project", projectLabel), el("span", "row-doing", doingOf(row, workers)));
+  body.append(top, el("span", "row-state", aboutOf(row, asking)), foot);
+  if (unread) body.append(el("span", "visually-hidden", "Unread"));
+
+  node.append(dot(row, kind), body);
+  if (kidCount) node.append(foldButton(row, kidCount, unfolded, fold));
+  if (!depth && !context) node.append(settleButton(row, settle));
   node.onclick = () => visit(row.id);
   const showActions = () => rowActions(row, project + " · " + status);
   node.addEventListener("contextmenu", showActions);
@@ -91,27 +77,10 @@ function rowNode({row, project, projectLabel, depth, kidCount, asking, unfolded,
   return swipeable(node, {label: on ? "Settle" : "Bring back", act: () => settle(row.id, on), hold: showActions});
 }
 
-const TALLY = {you: "need you", failed: "failed", working: "working"};
-
-function drawTallies(counts) {
-  const nodes = [];
-  for (const kind of Object.keys(URGENT)) {
-    if (!counts[kind]) continue;
-    const mark = el("span", "dot");
-    mark.dataset.kind = kind;
-    const tally = el("span", "tally", String(counts[kind]));
-    tally.prepend(mark);
-    tally.title = `${counts[kind]} ${TALLY[kind]}`;
-    tally.append(el("span", "visually-hidden", " " + TALLY[kind]));
-    nodes.push(tally);
-  }
-  $("list-tallies").replaceChildren(...nodes);
-}
-
-function drawControls({counts, activeCount, finished, settledCount}, {query, settledView, ready}) {
-  $("list-label").textContent = query ? `${activeCount} match${activeCount === 1 ? "" : "es"}` : settledView ? "Settled" : "Sessions";
-  drawTallies(settledView || query ? {} : counts);
-  $("settled").textContent = settledView ? "‹ Active" : `Settled ${settledCount}`;
+function drawControls({unread, activeCount, finished, settledCount}, {query, settledView, ready}) {
+  $("list-label").textContent = query ? `${activeCount} match${activeCount === 1 ? "" : "es"}` : settledView ? "Settled" : "Inbox";
+  $("unread").textContent = settledView || query || !unread ? "" : `${unread} unread`;
+  $("settled").textContent = settledView ? "‹ Inbox" : `Settled ${settledCount}`;
   $("settled").hidden = !settledView && !settledCount;
   $("settle-finished").textContent = `Settle ${finished.length}`;
   $("settle-finished").hidden = !finished.length || !ready;
@@ -120,7 +89,7 @@ function drawControls({counts, activeCount, finished, settledCount}, {query, set
 function emptyMessage({query, settledView}, settledCount) {
   if (query) return "No matching sessions.";
   if (settledView) return "Nothing is settled.";
-  return settledCount ? "All settled." : "No sessions.";
+  return settledCount ? "Inbox zero: all settled." : "No sessions.";
 }
 
 // The relay replaces changed rows. A row can also change appearance because
@@ -129,6 +98,10 @@ function reusable(previous, item) {
   return previous && !previous.node.classList.contains("gone")
     && Object.keys(item).every(key => previous.item[key] === item[key]);
 }
+
+// The entry at PLACE, or the nearest: a heading is no stop.
+const rowNear = (entries, place) =>
+  entries.slice(place).find(entry => entry.item.row) ?? entries.findLast(entry => entry.item.row);
 
 const focusRow = entry => entry?.node.querySelector("button")?.focus({preventScroll: true});
 
@@ -149,7 +122,7 @@ function placeRows(root, previous, next) {
     const same = next.get(id)?.node.querySelector("." + focused.classList[0]);
     // A row that left hands the focus to the one now in its place.
     if (same) same.focus({preventScroll: true});
-    else focusRow(next.get(id) ?? [...next.values()][Math.min(place, next.size - 1)]);
+    else focusRow(next.get(id) ?? rowNear([...next.values()], place));
   }
 }
 
@@ -157,7 +130,7 @@ function placeRows(root, previous, next) {
 // and each letter replaces them.
 const SEARCH_PAGE = 30;
 
-export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
+export function makeInbox(root, {visit, settle, rowActions, redraw, isPinned, isUnread}) {
   const folds = new Set();
   const isOpen = row => folds.has(row.id);
   function fold(id, expanded) {
@@ -175,9 +148,9 @@ export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
 
   function refreshTimes() {
     for (const {node, item} of visible.values()) {
-      const time = node.querySelector(".row-time");
-      const label = ago(item.row.last_time);
-      if (time && time.textContent !== label) time.textContent = label;
+      if (!item.row) continue;
+      const time = node.querySelector(".row-time"), label = timeOf(item.row);
+      if (time.textContent !== label) time.textContent = label;
     }
   }
 
@@ -190,13 +163,13 @@ export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
     searched = query;
     listed = query ? "search" : settledView;
     if (!limits.has(listed)) limits.set(listed, query ? SEARCH_PAGE : PAGE);
-    const view = buildListView(index, {query, settledView, isPinned, isOpen, limit: limits.get(listed)});
+    const view = buildListView(index, {query, settledView, isPinned, isOpen, isUnread, limit: limits.get(listed)});
     const next = new Map();
     for (const entry of view.items) {
-      const id = entry.row.id;
-      const item = {...entry, current: id === current, pinned: isPinned("session", id), settledView};
+      const {id, row} = entry;
+      const item = row ? {...entry, current: id === current, pinned: isPinned("session", id), unread: isUnread(row)} : entry;
       const old = visible.get(id);
-      next.set(id, reusable(old, item) ? old : {item, node: rowNode(item, actions)});
+      next.set(id, reusable(old, item) ? old : {item, node: row ? rowNode(item, actions) : headingNode(item)});
     }
     if (next.size) placeRows(root, visible, next);
     else root.replaceChildren(el("p", "empty", emptyMessage(options, view.settledCount)));
@@ -205,7 +178,7 @@ export function makeBoard(root, {visit, settle, rowActions, redraw, isPinned}) {
       more.textContent = `Show more · ${view.more} not shown`;
       if (root.lastChild !== more) root.append(more);
     } else more.remove();
-    if (reveal != null) focusRow([...next.values()][reveal]);
+    if (reveal != null) focusRow(rowNear([...next.values()], reveal));
     reveal = null;
     drawControls(view, options);
     return view.finished;

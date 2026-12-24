@@ -1,11 +1,11 @@
 import {el} from "./dom.js";
 import {watchWorkflows} from "./workflows.js";
 import {isLive, stateOf} from "./list.js";
+import {activityOf, titleOf} from "./entry.js";
 
 function worker({kind, title, activity, action, urgent}) {
   const node = el(action ? "button" : "div", "worker " + kind);
-  node.append(el("span", urgent ? "slot you" : "slot working", urgent ? "◆" : "●"));
-  if (kind === "thread") node.append(el("span", "icon-romacs", "◈"));
+  node.append(el("span", urgent ? "slot you" : "slot working", urgent ? "◆" : "•"));
   node.append(el("span", "name", title), el("span", "doing", activity));
   node.title = title + " · " + activity;
   if (action) node.onclick = action;
@@ -88,7 +88,7 @@ export function activityPanel(root, {visit, jump, ago, onCount}) {
     if (!session) toggle.setAttribute("aria-expanded", "false");
     const nodes = [];
     if (threads.length) nodes.push(...section(`Threads (${threads.length})`, threads.map(row => worker({
-      kind: "thread", title: row.title || "Delegated thread", activity: row.activity || stateOf(row)[0],
+      kind: "thread", title: titleOf(row), activity: activityOf(row) || stateOf(row)[0],
       urgent: stateOf(row)[1] === "you", action: () => visit(row.id),
     })), folded, "threads"));
     if (agents.length) nodes.push(...section(`Subagents (${agents.length})`, agents.map(agent => worker({

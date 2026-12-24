@@ -223,6 +223,10 @@ class ServerIntegrationTest(unittest.TestCase):
             self.assertEqual((status, gzip.decompress(body)), (200, script.read_bytes()))
 
             self.assertNotIn("content-encoding", ask("icon.png", accept)[1])
+            (web / "iosevka.woff2").write_bytes(b"wOF2")
+            font = ask("iosevka.woff2", accept)[1]
+            self.assertEqual(font["content-type"], "font/woff2")
+            self.assertNotIn("content-encoding", font)
 
     def test_lazy_owner_lookup_fails_closed_then_caches(self):
         responses = iter([None, "owner@example"])

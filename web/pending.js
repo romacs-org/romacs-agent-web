@@ -16,8 +16,8 @@ export const requestChoices = request => request.choices || DEFAULT_CHOICES;
 
 export function pendingHeadline(request) {
   if (request.kind === "plan") return "📋 Proceed with this plan?";
-  if (request.kind === "question") return "⚠ Asks you";
-  return request.tool ? `⚠ ${toolRow(request.tool.name, request.tool.input)}` : `⚠ ${request.kind}`;
+  if (request.kind === "question") return "◆ Asks you";
+  return request.tool ? `◆ ${toolRow(request.tool.name, request.tool.input)}` : `◆ ${request.kind}`;
 }
 
 export function formatPlan(plan) {

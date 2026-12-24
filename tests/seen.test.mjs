@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {isUnread, markRead, markUnread} from "../web/seen.js";
+
+const row = fields => ({id: "s", key: "completed", done_seq: 9, seen_seq: 4, ...fields});
+
+test("a turn over since Romacs or this device showed the session is unread", () => {
+  assert.equal(isUnread(row()), true);
+  assert.equal(isUnread(row({seen_seq: 9})), false);
+  assert.equal(isUnread(row({seen_seq: null})), false, "unknown is not news");
+  assert.equal(isUnread(row({parent: "p"})), false, "a worker reports to its parent");
+  assert.equal(isUnread(row({key: "settled"})), false);
+});
+
+test("a session under way is no news until it stops, unless marked", () => {
+  assert.equal(isUnread(row({id: "busy", key: "waiting"})), false);
+  assert.equal(isUnread(row({id: "busy", key: "failed"})), true);
+  markRead(row({id: "busy", key: "working"}));
+  assert.equal(isUnread(row({id: "busy"})), false);
+});
+
+test("reading it here lasts until its next turn ends", () => {
+  markRead(row());
+  assert.equal(isUnread(row()), false);
+  assert.equal(isUnread(row({done_seq: 12})), true);
+});
+
+test("one marked unread stays so until it is read", () => {
+  markUnread(row({seen_seq: 9}));
+  assert.equal(isUnread(row({seen_seq: 9})), true);
+  markRead(row({seen_seq: 9}));
+  assert.equal(isUnread(row({seen_seq: 9})), false);
+});

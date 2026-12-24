@@ -174,7 +174,7 @@ function romacsPrefix(text) {
   return `${GLYPHS.romacs} ${text}`;
 }
 
-function rowsName(name) {
+export function rowsName(name) {
   if (typeof name === "string") {
     const m = /^mcp__[^_]+(?:_[^_]+)*__(.+)$/s.exec(name);
     return m ? m[1] : name;
@@ -705,7 +705,17 @@ function fallbackRow(shortName, input) {
 
 /* Public API */
 
-export function toolRow(name, input) {
+// The call itself, for a harness (agy) that reaches Romacs' tools through one
+// tool of its own.
+export function unwrapCall(name, input) {
+  const inner = name === "call_mcp_tool" ? field(input, "ToolName") : null;
+  if (inner === null) return {name, input};
+  const given = get(input, "Arguments");
+  return {name: inner, input: typeof given === "string" ? parseJsonObject(given) : given};
+}
+
+export function toolRow(called, given) {
+  const {name, input} = unwrapCall(called, given);
   const shortName = rowsName(name);
   const table = asObject(input);
   const renderer = getRenderer(shortName);
@@ -713,7 +723,8 @@ export function toolRow(name, input) {
   return fallbackRow(shortName, table);
 }
 
-export function toolEnded(name, input, row, output, state) {
+export function toolEnded(called, given, row, output, state) {
+  const {name, input} = unwrapCall(called, given);
   if (state != null && state !== "completed") return "";
   if (typeof output !== "string") return "";
   const baseRow = typeof row === "string" ? row : toolRow(name, input);

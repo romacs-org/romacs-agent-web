@@ -1,56 +1,22 @@
+/* Completion at point, over the composer */
+
 .completion {
-  position: absolute;
-  inset: auto var(--gutter) 100%;
-  z-index: 1;
-  max-height: min(16rem, 26dvh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0.25rem;
-  background: var(--surface-float);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
-  text-align: left;
+  position: absolute; inset: auto var(--gutter) 100%; z-index: 7;
+  max-height: min(16rem, 26dvh); overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--card-selected-edge); border-radius: var(--r); background: var(--popup);
 }
-.completion-row, .completion-status {
-  padding: 0.4375rem 0.75rem;
-  color: var(--ink-muted);
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
-  overflow-wrap: anywhere;
-}
+.completion-row, .completion-status { padding: 0.25rem 0.75rem; font-size: var(--small); color: var(--note); overflow-wrap: anywhere; }
 .completion-status:empty, .completion-row span:empty { display: none; }
-.completion-row {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 2.75rem;
-  gap: 0.125rem;
-  cursor: pointer;
-  border-radius: var(--r-sm);
-}
-.completion-row span:first-child {
-  color: var(--ink-strong);
-  font-size: 0.9375rem;
-  line-height: 1.25rem;
-  font-weight: 600;
-}
-.completion-row span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (hover: hover) {
-  .completion-row:hover { background: var(--surface-hover); }
-}
-.completion-row[aria-selected=true] { background: color-mix(in srgb, var(--cobalt) 12%, transparent); }
-.completion-row[aria-selected=true] span:first-child { color: var(--cobalt-soft); }
+.completion-row { display: flex; flex-direction: column; justify-content: center; min-height: 2.75rem; line-height: 1.25rem; cursor: pointer; }
+.completion-row span:first-child { font-size: 0.9375rem; color: var(--ink); }
+.completion-row span:last-child:not(:first-child) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .completion-row:hover { background: var(--card); } }
+.completion-row[aria-selected=true] { background: var(--card-user); }
+.completion-row[aria-selected=true] span:first-child { font-weight: 700; color: var(--accent); }
 .completion [aria-busy=true] { opacity: 0.65; }
 .completion [aria-busy=true] .completion-row { cursor: progress; }
-.draft-center:has(.completion:not([hidden])) :is(.draft-mark, .draft-hero) { visibility: hidden; }
-#draft-composer:has(.completion:not([hidden])):has(.attach-chip) textarea { max-height: 15dvh; }
+.composer:has(.completion:not([hidden])):has(.attach-chip) textarea { max-height: 15dvh; }
 @media (max-height: 420px) {
-  .draft-center:has(.completion:not([hidden])) { padding-bottom: 0; }
-  #draft-composer:has(.completion:not([hidden])) textarea { max-height: 20dvh; }
-  #draft-composer:has(.completion:not([hidden])):has(.attach-chip) textarea { max-height: 10dvh; }
+  .composer:has(.completion:not([hidden])) textarea { max-height: 20dvh; }
+  .composer:has(.completion:not([hidden])):has(.attach-chip) textarea { max-height: 10dvh; }
 }

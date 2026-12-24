@@ -14,6 +14,8 @@ const row = (id, overrides = {}) => ({
   ...overrides,
 });
 
+const entries = view => view.items.filter(item => item.row);
+const headings = view => view.items.filter(item => item.heading).map(({heading, count}) => [heading, count]);
 const indexOf = rows => indexRows(new Map(rows.map(r => [r.id, r])));
 
 test("projectOf normalizes home and trailing slashes", () => {
@@ -39,26 +41,49 @@ test("stateOf falls back cleanly on unknown keys", () => {
   assert.deepEqual(stateOf({}), ["Idle", "idle"]);
 });
 
-test("buildListView orders flat across projects by pin, urgency, and recency", () => {
+test("the inbox puts what needs you first, then pins, work under way and the rest by day", () => {
+  const midnight = 1_000_000, day = 86400;
   const rows = indexOf([
-    row("idle-old", {cwd: "/home/alice/alpha", last_time: 10}),
-    row("working", {cwd: "/home/alice/beta", key: "working", last_time: 5}),
-    row("approval", {cwd: "/home/alice/gamma", key: "approval", last_time: 1}),
-    row("settled", {cwd: "/home/alice/alpha", key: "settled", last_time: 500}),
+    row("monday", {last_time: midnight - 3 * day}),
+    row("old", {last_time: 10}),
+    row("today", {cwd: "/home/alice/alpha", key: "completed", last_time: midnight + 50}),
+    row("evening", {last_time: midnight - 5}),
+    row("failed", {key: "failed", last_time: 1}),
+    row("approval", {key: "approval", last_time: 2}),
+    row("pinned", {last_time: 3}),
+    row("busy", {key: "working", last_time: 5}),
+    row("settled", {key: "settled", last_time: midnight + 500}),
   ]);
-  const view = buildListView(rows);
+  const view = buildListView(rows, {midnight, isPinned: (_, id) => id === "pinned"});
+  assert.deepEqual(view.items.map(item => item.heading || item.id), [
+    "Needs you", "approval", "failed", "Pinned", "pinned", "Working", "busy",
+    "Today", "today", "Yesterday", "evening", "This week", "monday", "Earlier", "old",
+  ]);
+  assert.deepEqual(headings(view)[0], ["Needs you", 2]);
   assert.equal(view.settledCount, 1);
-  assert.equal(view.activeCount, 3);
-  assert.deepEqual(view.counts, {you: 1, failed: 0, working: 1});
-  assert.deepEqual(
-    view.items.map(item => ({id: item.row.id, label: item.projectLabel})),
-    [
-      {id: "approval", label: "gamma"},
-      {id: "working", label: "beta"},
-      {id: "idle-old", label: "alpha"},
-    ],
-  );
-  assert.deepEqual(view.finished.map(r => r.id), ["idle-old"]);
+  assert.deepEqual(view.finished.map(r => r.id), ["today", "evening", "monday", "old"]);
+});
+
+test("a session at work keeps its place while it writes", () => {
+  const order = times => entries(buildListView(indexOf([
+    row("first", {key: "working", turn_start: 20, last_time: times[0]}),
+    row("second", {key: "working", turn_start: 10, last_time: times[1]}),
+  ]))).map(item => item.id);
+  assert.deepEqual(order([21, 99]), ["first", "second"]);
+  assert.deepEqual(order([99, 21]), ["first", "second"]);
+});
+
+test("queued and limited sessions are under way, not finished", () => {
+  const view = buildListView(indexOf([row("q", {key: "queued"}), row("l", {key: "limited"})]));
+  assert.deepEqual(headings(view), [["Working", 2]]);
+  assert.deepEqual(view.finished, []);
+  assert.deepEqual(stateOf({key: "limited"}), ["At its usage limit", "limited"]);
+});
+
+test("unread sessions are counted, and no sweep settles them", () => {
+  const view = buildListView(indexOf([row("news", {key: "completed"}), row("read")]), {isUnread: r => r.id === "news"});
+  assert.equal(view.unread, 1);
+  assert.deepEqual(view.finished.map(r => r.id), ["read"]);
 });
 
 test("settled parent hides finished children and never promotes them to top level", () => {
@@ -83,7 +108,7 @@ test("settled parent with live descendant shows as context with live child neste
   ]);
   const view = buildListView(rows);
   assert.deepEqual(
-    view.items.map(({row: r, depth, context, projectLabel}) => ({id: r.id, depth, context, projectLabel})),
+    entries(view).map(({row: r, depth, context, projectLabel}) => ({id: r.id, depth, context, projectLabel})),
     [
       {id: "parent", depth: 0, context: true, projectLabel: "root"},
       {id: "live-kid", depth: 1, context: false, projectLabel: "child-wt"},
@@ -100,14 +125,14 @@ test("children stay folded under their root and are excluded from finished sweep
   ]);
   const active = buildListView(rows);
   assert.equal(active.settledCount, 0);
-  assert.deepEqual(active.items.map(i => ({id: i.row.id, depth: i.depth, kidCount: i.kidCount})), [
+  assert.deepEqual(entries(active).map(i => ({id: i.row.id, depth: i.depth, kidCount: i.kidCount})), [
     {id: "root", depth: 0, kidCount: 2},
   ]);
   assert.deepEqual(active.finished.map(r => r.id), ["root"]);
 
   const unfolded = buildListView(rows, {isOpen: r => r.id === "root"});
   assert.deepEqual(
-    unfolded.items.map(i => ({id: i.row.id, depth: i.depth})),
+    entries(unfolded).map(i => ({id: i.row.id, depth: i.depth})),
     [
       {id: "root", depth: 0},
       {id: "child-done", depth: 1},
@@ -126,7 +151,7 @@ test("search finds active and settled root sessions, skips children, and clears 
     row("c", {title: "Alpha worker", parent: "b", key: "completed"}),
   ]);
   const view = buildListView(rows, {query: "alpha"});
-  assert.deepEqual(view.items.map(item => item.row.id), ["a"]);
+  assert.deepEqual(entries(view).map(item => item.row.id), ["a"]);
   assert.deepEqual(view.finished, []);
 });
 
@@ -148,18 +173,18 @@ test("a thread's question reaches the root's rank, the tally and the finished sw
     row("done", {key: "completed", last_time: 2}),
   ]);
   const view = buildListView(rows);
-  assert.deepEqual(view.items.map(({row: r, asking}) => [r.id, asking]), [["root", 1], ["busy", 0], ["done", 0]]);
-  assert.equal(view.counts.you, 1);
+  assert.deepEqual(entries(view).map(({row: r, asking}) => [r.id, asking]), [["root", 1], ["busy", 0], ["done", 0]]);
+  assert.deepEqual(headings(view)[0], ["Needs you", 1]);
   assert.deepEqual(view.finished.map(r => r.id), ["done"]);
 });
 
 test("a cut list counts every match and says how many are not shown", () => {
   const rows = indexOf(Array.from({length: 7}, (_, i) => row(`w${i}`, {key: "working"})));
   const view = buildListView(rows, {limit: 5});
-  assert.equal(view.items.length, 5);
+  assert.equal(entries(view).length, 5);
   assert.equal(view.more, 2);
   assert.equal(view.activeCount, 7);
-  assert.equal(view.counts.working, 7);
+  assert.deepEqual(headings(view), [["Working", 7]]);
 });
 
 test("a search matches every word, in any order, against title, project, provider and model", () => {

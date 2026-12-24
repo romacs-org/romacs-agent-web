@@ -1,4 +1,4 @@
-// One launch per page. The board and connection failures can both end it early.
+// One launch per page. The inbox and connection failures can both end it early.
 const launch = document.getElementById("launch");
 const canvas = launch.querySelector("canvas");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
