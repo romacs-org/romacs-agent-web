@@ -58,13 +58,15 @@ function sorted(rows, rank) {
     .sort((a, b) => a.rank - b.rank || placeTime(b.row, b.rank) - placeTime(a.row, a.rank));
 }
 
-const DAY = 86400;
-function sectionOf({row, rank}, midnight) {
+// When the days before NOW began, by the calendar: not all are as long.
+function daysOf(now) {
+  const start = back => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime() / 1000;
+  return [["Today", start(0)], ["Yesterday", start(1)], ["This week", start(6)]];
+}
+
+function sectionOf({row, rank}, days) {
   if (rank !== REST) return ["Needs you", "Pinned", "Working"][rank];
-  const time = row.last_time || 0;
-  if (time >= midnight) return "Today";
-  if (time >= midnight - DAY) return "Yesterday";
-  return time >= midnight - 6 * DAY ? "This week" : "Earlier";
+  return days.find(([, start]) => (row.last_time || 0) >= start)?.[0] ?? "Earlier";
 }
 
 function indexChildren(all, rowsMap) {
@@ -124,7 +126,7 @@ function selectRoots({roots, live, texts}, {query, settledView}) {
 
 // ROW and, unfolded, the threads under it.  A settled one shows for what is
 // live below it, as context.
-function flatten(root, {index, folded, isOpen, rank}, out) {
+function flatten(root, {index, folded, inbox, isOpen, rank}, out) {
   const {children, live, asking, labels} = index;
   const seen = new Set();
   const visit = (row, depth, context) => {
@@ -140,24 +142,23 @@ function flatten(root, {index, folded, isOpen, rank}, out) {
     });
     if (unfolded) for (const kid of sorted(kids, rank)) visit(kid.row, depth + 1, context && !isLive(kid.row));
   };
-  visit(root, 0, !folded && isSettled(root) && live.get(root.id) > 0);
+  visit(root, 0, inbox && isSettled(root));
 }
 
 // Rows drawn at first, and by each "Show more".
 export const PAGE = 100;
 
-const startOfToday = () => new Date().setHours(0, 0, 0, 0) / 1000;
-
 // The entries to draw, in order.  Only the inbox itself has headings, items
 // with a `heading' and how many sessions it holds.
 export function buildListView(index, {
   query = "", settledView = false, isPinned = () => false, isOpen = () => false, isUnread = () => false,
-  limit = PAGE, midnight = startOfToday(),
+  limit = PAGE, now = new Date(),
 } = {}) {
   const folded = Boolean(query), inbox = !folded && !settledView;
   const rank = row => rankOf(row, index, isPinned);
   const matched = sorted(selectRoots(index, {query, settledView}), rank);
-  const section = inbox ? entry => sectionOf(entry, midnight) : () => null;
+  const days = daysOf(now);
+  const section = inbox ? entry => sectionOf(entry, days) : () => null;
   const held = new Map();
   if (inbox) for (const entry of matched) held.set(section(entry), (held.get(section(entry)) || 0) + 1);
 
@@ -167,7 +168,7 @@ export function buildListView(index, {
     const name = section(entry);
     if (name !== heading) items.push({id: `# ${name}`, heading: name, count: held.get(name)});
     heading = name;
-    flatten(entry.row, {index, folded, isOpen, rank}, items);
+    flatten(entry.row, {index, folded, inbox, isOpen, rank}, items);
   }
   return {
     items,

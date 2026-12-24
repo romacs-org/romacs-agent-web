@@ -43,6 +43,6 @@ test("received messages name their session and how its turn ended", () => {
     {from: "Peer", session: null, state: "", text: "envelope", time: 40},
   ]);
   assert.deepEqual(receivedMessages({type: "input", text: "mine"}), []);
-  assert.deepEqual(receivedMessages({type: "arrival", from: "Peer", state: "external", text: "Short…", full: "Short and long", time: 9}),
-    [{from: "Peer", session: null, state: "", text: "Short and long", time: 9}]);
+  assert.deepEqual(receivedMessages({type: "arrival", from: "Peer", state: "external", text: "Hello", full: "<envelope>", time: 9}),
+    [{from: "Peer", session: null, state: "", text: "Hello", time: 9}]);
 });

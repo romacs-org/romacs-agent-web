@@ -2,7 +2,7 @@ import {finishLaunch} from "./launch.js";
 import {$, el} from "./dom.js";
 import {makeInbox, dot} from "./inbox.js";
 import {ago, activityOf, titleOf} from "./entry.js";
-import {isUnread, markRead, markUnread} from "./seen.js";
+import {isUnread, markRead, markUnread, pruneSeen, watchSeen} from "./seen.js";
 import {initCommands} from "./commands.js";
 import {initCompletion} from "./completion.js";
 import {composerTray, messageParts} from "./attachments.js";
@@ -17,7 +17,7 @@ import {pasteText} from "./clipboard.js";
 
 import {cached, save} from "./cache.js";
 import {connect, uuid} from "./protocol.js";
-import {stateOf, kindOf, isSettled, indexRows} from "./list.js";
+import {stateOf, isSettled, indexRows} from "./list.js";
 import {Chat} from "./chat.js";
 import {buildAnswerPayload, pendingView} from "./pending.js";
 import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from "./models.js";
@@ -38,13 +38,14 @@ let heldRows = null;
 let open = null;                 // the followed session
 let query = "";
 let settledView = !!(window.history.state && window.history.state.settled);  // the Settled section shows
-const chat = new Chat($("events"), {painted: followLatest, sessionOf, visit});
+const chat = new Chat($("events"), {painted: followLatest, visit: visitNamed});
 
-// The session a message names: by its id, or by a title only one has.
-function sessionOf(id, title) {
-  if (id) return rows.has(id) && id !== open?.id ? id : null;
-  const named = [...rows.values()].filter(row => row.title === title);
-  return named.length === 1 ? named[0].id : null;
+// Open the session a message names: by its id, or by a title only one has.
+// Found when asked for, as its row may come after the message.
+function visitNamed(id, title) {
+  const named = id ? [rows.get(id)].filter(Boolean) : [...rows.values()].filter(row => row.title === title);
+  if (named.length === 1) visit(named[0].id);
+  else notice(named.length ? `${named.length} sessions are called ${title}.` : `${title} is not in Romacs' list.`);
 }
 
 let outstanding = 0;
@@ -113,6 +114,7 @@ async function watch() {
     const pending = heldRows;
     heldRows = null;
     list.status = "ready"; list.error = null;
+    pruneSeen(rows);
     refreshActivity(reply.rows);
     for (const change of pending) {
       if (!applyChange(change)) return watch();
@@ -155,6 +157,14 @@ function drawList() {
   });
 }
 
+// Sessions at work change many times a second, and each paint after a change
+// reads every row again: two a second are enough, as on the Romacs board.
+const PACE = 500;
+let pace = 0, pacedAt = 0;
+function drawPaced() {
+  pace ||= setTimeout(() => { pace = 0; pacedAt = Date.now(); drawList(); }, Math.max(0, pacedAt + PACE - Date.now()));
+}
+
 function errorBox(headline, detail, onRetry) {
   const box = el("div", "empty empty-error");
   box.append(el("p", null, headline));
@@ -184,7 +194,11 @@ function settleFinished() {
 }
 
 async function settleAll(confirmed) {
-  // One that took up work or a question since the sheet opened stays.
+  // One that took up work or a question since the sheet opened stays, which
+  // only a list that is up to date can tell.
+  if (list.status !== "ready" || heldRows || document.body.dataset.connection !== "open") {
+    return notice("Nothing settled: the inbox is still catching up. Try again.");
+  }
   paintList();
   const eligible = new Set(finished.map(row => row.id));
   const sweep = confirmed.filter(row => eligible.has(row.id));
@@ -345,6 +359,7 @@ async function follow(id, retry = true) {
       throw new Error("Session history changed again. Reopen to refresh.");
     }
     threadStatus(null);
+    markOpenRead();
     if (saved && session.reused === saved.history && session.units.length === saved.history.units.length) {
       renderActivity(session, rows);
       offerEarlier(session.from);
@@ -418,6 +433,11 @@ function drawMeta() {
   $("meta").replaceChildren(...meta);
 }
 
+// Read is what was on screen: a transcript that came, all of it showing.
+function markOpenRead() {
+  if (open?.row && open.complete && !document.hidden && !$("events").classList.contains("narrowed")) markRead(open.row);
+}
+
 let composerRow;
 function drawHeader() {
   const row = open.row || rows.get(open.id);
@@ -425,7 +445,7 @@ function drawHeader() {
     invalidate();
   }
   composerRow = row;
-  if (row && !document.hidden) markRead(row);
+  markOpenRead();
   drawMeta();
   drawComposer();
   renderActivity(open, rows);
@@ -446,7 +466,7 @@ function notify(method, params) {
   if (method === "agents/sessions.changed") {
     if (heldRows) return heldRows.push(params);
     if (!applyChange(params)) return watch();
-    return drawList();
+    return drawPaced();
   }
   if (open && params.session === open.id && open.notify(method, params) === "reset") follow(open.id);
 }
@@ -510,7 +530,7 @@ function drawQueue() {
 }
 
 /* The composer */
-const working = () => open && open.row && kindOf(open.row) === "working";
+const working = () => open?.row?.key === "working";   // a turn runs, to interrupt
 function composerCompletion(prefix, tray, target, effort) {
   const field = name => $(prefix + name);
   return initCompletion({
@@ -708,6 +728,7 @@ function narrow(on = !$("events").classList.contains("narrowed")) {
   $("events").classList.toggle("narrowed", on);
   $("narrow").setAttribute("aria-pressed", String(on));
   drawNarrow();
+  markOpenRead();
   if (open) toEnd();
 }
 
@@ -780,7 +801,13 @@ document.addEventListener("visibilitychange", () => {
   if (list.status === "error") watch();
 });
 addEventListener("online", () => client.wake());
-setInterval(() => { if (!document.hidden) inbox.refreshTimes(); }, 30000);
+let today = new Date().getDate();
+setInterval(() => {
+  if (document.hidden) return;
+  inbox.refreshTimes();
+  if (today !== new Date().getDate()) { today = new Date().getDate(); drawList(); }
+}, 30000);
+watchSeen(drawList);
 
 // The arrow goes to the inbox, back past every session opened since.
 const toInbox = () => {

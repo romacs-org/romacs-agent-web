@@ -87,6 +87,72 @@ describe("the inbox", () => {
     assertNoErrors();
   });
 
+  it("leaves a session unread whose transcript never came", async t => {
+    const relay = new FakeRelay(createGalleryFixture()), handle = relay.handleRpc.bind(relay);
+    relay.handleRpc = (ws, msg) => msg.method === "agents/session.history"
+      ? ws.send(JSON.stringify({jsonrpc: "2.0", id: msg.id, error: {code: -32603, message: "Store unreadable"}})) : handle(ws, msg);
+    const {page} = await open(t, {relay});
+    await entry(page, "talk").locator(".row-body").click();
+    await page.getByText("Store unreadable").waitFor();
+    relay.pushRowChange("talk", {last_time: Date.now() / 1000});
+    await page.waitForTimeout(700);
+    assert.equal(await page.locator('.row.unread[data-id="talk"]').count(), 1);
+  });
+
+  it("settles nothing while the list is catching up", async t => {
+    const {page, relay} = await open(t);
+    await page.click("#settle-finished");
+    const handle = relay.handleRpc.bind(relay);
+    const asked = Promise.withResolvers();
+    relay.handleRpc = (ws, msg) => { if (msg.method === "agents/sessions.watch") asked.resolve(); else handle(ws, msg); };
+    relay.listRevision += 5;
+    relay.pushSessionChange([]);   // a gap: the client asks again
+    await asked.promise;
+    await page.locator("#row-sheet-actions .btn").click();
+    await page.getByText("Nothing settled").waitFor();
+    assert.equal(relay.calls("agents/settle").length, 0);
+  });
+
+  it("hears what another tab read", async t => {
+    const {page, assertNoErrors} = await open(t);
+    await page.locator('.row.unread[data-id="talk"]').waitFor();
+    await page.evaluate(() => dispatchEvent(new StorageEvent("storage", {key: "romacs-seen:talk", newValue: "99"})));
+    await page.waitForFunction(() => !document.querySelector(".row.unread"));
+    assertNoErrors();
+  });
+
+  it("offers to interrupt only a turn that runs", async t => {
+    const {page, assertNoErrors} = await open(t);
+    for (const [id, mode] of [["queued", "send"], ["waiting", "send"], ["working", "stop"]]) {
+      await entry(page, id).locator(".row-body").click();
+      await page.waitForFunction(mode => document.getElementById("send").dataset.mode === mode, mode);
+    }
+    assertNoErrors();
+  });
+
+  for (const [name, viewport] of [["a small phone", {width: 320, height: 568}], ["the sidebar", {width: 800, height: 600}]]) {
+    it(`fits its header in ${name} with large counts`, async t => {
+      const seed = createGalleryFixture(), at = Date.now() / 1000;
+      for (let i = 0; i < 1400; i++) {
+        const key = i < 1300 ? "settled" : "completed";
+        seed.sessions.push({row: {id: "x" + i, title: "x", cwd: "/a", key, last_time: at, done_seq: 2, seen_seq: i % 2 + 1}, units: []});
+      }
+      const {page, assertNoErrors} = await open(t, {viewport, relay: new FakeRelay(seed)});
+      const [header, last] = await Promise.all([page.locator(".sidebar .header-line").boundingBox(), page.locator("#settled").boundingBox()]);
+      assert.ok(last.x + last.width <= header.x + header.width - 8, `${last.x + last.width}`);
+      assertNoErrors();
+    });
+  }
+
+  it("keeps M-x on screen above a keyboard laid over the page", async t => {
+    const {page, assertNoErrors} = await open(t, {viewport: {width: 320, height: 568}});
+    await page.click("#list .mx");
+    await page.locator("#commands").evaluate(dialog => dialog.style.setProperty("--keyboard", "290px"));
+    const box = await page.locator("#commands").boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= 568 - 290 + 1, JSON.stringify(box));
+    assertNoErrors();
+  });
+
   it("keeps the prompt still while M-x narrows", async t => {
     const {page, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT});
     await page.click("#list .mx");

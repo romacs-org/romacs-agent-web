@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {isUnread, markRead, markUnread} from "../web/seen.js";
+import {isUnread, markRead, markUnread, pruneSeen} from "../web/seen.js";
 
 const row = fields => ({id: "s", key: "completed", done_seq: 9, seen_seq: 4, ...fields});
 
@@ -30,4 +30,12 @@ test("one marked unread stays so until it is read", () => {
   assert.equal(isUnread(row({seen_seq: 9})), true);
   markRead(row({seen_seq: 9}));
   assert.equal(isUnread(row({seen_seq: 9})), false);
+});
+
+test("marks outlast any number of others, until Romacs has caught up", () => {
+  for (let i = 0; i < 2000; i++) markRead(row({id: "n" + i}));
+  const rows = [row({id: "n0"}), row({id: "n1", seen_seq: 9})];
+  pruneSeen(new Map(rows.map(r => [r.id, r])));
+  assert.equal(isUnread(rows[0]), false);
+  assert.equal(isUnread(row({id: "n1"})), true, "its mark is gone with the need for it");
 });

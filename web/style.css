@@ -21,7 +21,6 @@
   --mode-line: #50269a;
   --mode-line-inactive: #141414;
   --prompt: #d2b580;
-  --region: #2b2a20;
 
   /* What a state or a word means */
   --accent: #d48a20;
@@ -31,7 +30,6 @@
   --failed: #c97054;
   --done: #4e9b52;
   --keyword: #b395db;
-  --string: #aacb75;
   --verbatim: #d0a3e8;
   --heading: #ff5f59;
 
@@ -108,6 +106,7 @@ textarea, input { caret-color: var(--cursor); }
 .mode-tool { flex: none; display: grid; place-items: center; }
 .chip { display: inline-flex; align-items: center; gap: 0.625rem; min-width: 0; white-space: nowrap; }
 .chip .provider { opacity: 0.8; }
+@media (max-width: 359px) { .chip .provider { display: none; } }
 .chip .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
 .chip .caret { font-size: 0.75rem; }
 

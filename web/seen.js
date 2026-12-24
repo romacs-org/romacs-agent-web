@@ -1,29 +1,30 @@
 import {isLive} from "./list.js";
 
 // What has been read.  Romacs keeps the last turn its own chat showed
-// (`seen_seq'); a session read here is this device's to remember, as the
-// protocol has no way to say so.
+// (`seen_seq'); a session read here is this browser's to remember, as the
+// protocol has no way to say so.  Each session has a key of its own, so that
+// two tabs do not overwrite each other.
 
-const KEY = "romacs-seen", MOST = 500;
+const PREFIX = "romacs-seen:", BY_HAND = -1;
+const seen = new Map();
 
-function load() {
-  try { return new Map(JSON.parse(localStorage.getItem(KEY)) || []); }
-  catch { return new Map(); }
-}
-
-const seen = load();
+try {
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(PREFIX)) seen.set(key.slice(PREFIX.length), Number(localStorage.getItem(key)));
+  }
+} catch { /* Nothing is stored; marks last as long as the page. */ }
 
 function keep(id, seq) {
-  seen.delete(id);
   seen.set(id, seq);
-  while (seen.size > MOST) seen.delete(seen.keys().next().value);
-  try { localStorage.setItem(KEY, JSON.stringify([...seen])); }
-  catch { /* It stays in memory. */ }
+  try { localStorage.setItem(PREFIX + id, seq); } catch { /* It stays in memory. */ }
 }
 
-const BY_HAND = -1;
+function forget(id) {
+  seen.delete(id);
+  try { localStorage.removeItem(PREFIX + id); } catch { /* Likewise. */ }
+}
 
-// Whether ROW ended a turn that neither Romacs nor this device has shown.
+// Whether ROW ended a turn that neither Romacs nor this browser has shown.
 function hasNews(row, here) {
   if (here === BY_HAND) return true;
   if (row.seen_seq == null && here == null) return false;
@@ -44,4 +45,22 @@ export function markRead(row) {
 
 export function markUnread(row) {
   keep(row.id, BY_HAND);
+}
+
+// Drop the marks that ROWS, every session by its id, no longer needs.
+export function pruneSeen(rows) {
+  for (const [id, seq] of seen) {
+    const row = rows.get(id);
+    if (!row || (seq !== BY_HAND && row.seen_seq >= seq)) forget(id);
+  }
+}
+
+// Call CHANGED when another tab reads or marks a session.
+export function watchSeen(changed) {
+  addEventListener("storage", ({key, newValue}) => {
+    if (!key?.startsWith(PREFIX)) return;
+    const id = key.slice(PREFIX.length);
+    if (newValue == null) seen.delete(id); else seen.set(id, Number(newValue));
+    changed();
+  });
 }

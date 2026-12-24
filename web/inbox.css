@@ -1,10 +1,11 @@
 /* The inbox */
 
-.sidebar { display: flex; flex-direction: column; min-height: 100dvh; background: var(--bg); }
+.sidebar { display: flex; flex-direction: column; min-height: 100dvh; background: var(--bg); container-type: inline-size; }
+@container (max-width: 359px) { .sidebar .header-line .brand-mark { display: none; } }
 .sidebar .header-line { position: sticky; top: 0; }
 .sidebar .mode-line { position: sticky; bottom: 0; }
 .buffer-name { font-weight: 700; white-space: nowrap; }
-.unread-count { color: var(--accent); font-size: var(--small); white-space: nowrap; }
+.unread-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--accent); font-size: var(--small); white-space: nowrap; }
 
 .search {
   flex: none; display: flex; align-items: center; gap: 0.5rem;
@@ -19,7 +20,7 @@
   .search:not(:focus-within) input:placeholder-shown + label { display: block; font-weight: 700; color: var(--accent); }
 }
 
-#rows { flex: 1; padding: 0 0.375rem 1rem; }
+#rows { flex: 1; padding: 0.25rem 0.375rem 1rem; }
 .section {
   display: flex; justify-content: space-between; align-items: baseline;
   padding: 1.125rem 0.625rem 0.25rem; font-size: 0.875rem; font-weight: 700; color: var(--accent);

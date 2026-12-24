@@ -63,10 +63,11 @@
 .entry.sends > .call-row, .entry.sends > .details { display: none; }
 
 /* Narrowed to them, as a buffer is: nothing else shows until it is widened. */
-.log.narrowed > :not(.message, .sends) { display: none; }
+.log.narrowed .entry:not(.message, :has(.message)) { display: none; }
+.log.narrowed .entry:has(.message) > :is(.call-row, .output, .live, .details) { display: none; }
+.log.narrowed .under { margin: 0; padding: 0; border: 0; gap: 0.625rem; }
 .log.narrowed .message { margin: 0; }
 .log.narrowed .message.sent { margin-left: 4ch; }
-.log.narrowed .sends > .under { display: none; }
 .narrowed-line {
   flex: none; display: flex; align-items: center; justify-content: space-between;
   padding: 0 0.75rem; border-bottom: 1px solid var(--rule); color: var(--accent); font-size: var(--small);

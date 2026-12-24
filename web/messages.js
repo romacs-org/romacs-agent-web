@@ -39,7 +39,7 @@ export function sentMessage(name, input, output) {
 // {from, session, state, text, time}; none when the words are the user's.
 export function receivedMessages(event) {
   if (event.type === "arrival") {
-    return [{from: event.from || "a session", session: null, state: stateWord(event.state), text: words(event.full, event.text), time: event.time}];
+    return [{from: event.from || "a session", session: null, state: stateWord(event.state), text: words(event.text, event.full), time: event.time}];
   }
   return (event.messages || []).map(message => ({
     from: message.from?.name || "a session", session: message.from?.session || null,

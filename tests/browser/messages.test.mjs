@@ -44,7 +44,8 @@ describe("messages between sessions", () => {
 
   it("opens the session a message names, and comes back", async t => {
     const {page, assertNoErrors} = await read(t);
-    assert.equal(await page.locator(".message .who", {hasText: "Release notes"}).evaluate(node => node.tagName), "SPAN", "a session not here is no link");
+    await page.locator(".message .who", {hasText: "Release notes"}).click();
+    await page.getByText("Release notes is not in Romacs' list.").waitFor();
     await page.locator(".message.incoming button.who").first().click();
     await page.waitForFunction(() => document.getElementById("title").textContent === "Check the parser");
     await page.goBack();
@@ -70,6 +71,25 @@ describe("messages between sessions", () => {
     await page.click('.row[data-id="greek"] .row-body');
     assert.equal(await page.locator("#events .entry.prompt").first().isVisible(), true, "another session starts wide");
     assert.equal(await page.isVisible("#narrow"), false);
+    assertNoErrors();
+  });
+
+  it("keeps what a subagent sent when narrowed, and leaves out the harness's own notices", async t => {
+    const {page, relay, assertNoErrors} = await read(t);
+    relay.pushEvent("talk", [
+      {type: "tool", id: "a", state: "started", name: "Agent", input: {description: "Look around"}},
+      {type: "tool", id: "b", parent: "a", state: "started", name: "SendMessage", input: {to: "scout", message: "Found it"}},
+      {type: "tool", id: "b", parent: "a", state: "completed", name: null, input: null, output: "{}"},
+      {type: "tool", id: "c", parent: "a", state: "started", name: "Bash", input: {command: "ls"}},
+      {type: "arrival", from: "background task", state: "completed", text: "Build finished", full: "<task-notification>raw</task-notification>"},
+    ]);
+    await page.getByText("background task completed: Build finished").waitFor();
+    assert.equal(await page.getByText("task-notification").count(), 0);
+    assert.equal(await page.textContent("#narrow-count"), "6");
+    await page.click("#narrow");
+    assert.equal(await page.locator("#events .message:visible").count(), 6);
+    assert.equal(await page.locator("#events :is(.call-row, .note):visible").count(), 0);
+    assert.equal(await page.locator(".message .who", {hasText: "scout"}).evaluate(node => node.tagName), "SPAN", "a subagent is no session");
     assertNoErrors();
   });
 

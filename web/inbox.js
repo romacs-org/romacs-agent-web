@@ -51,7 +51,7 @@ function headingNode({heading, count}) {
 
 function rowNode({row, project, projectLabel, depth, kidCount, asking, workers, unfolded, context, current, pinned, unread},
                  {visit, settle, rowActions, fold}) {
-  const node = el("div", depth ? "row child" : "row todo");
+  const node = el("div", depth ? "row child" : "row");
   const kind = asking ? "you" : kindOf(row), title = titleOf(row), status = statusOf(row, asking);
   node.dataset.id = row.id;
   node.style.setProperty("--depth", Math.min(depth, 3));
@@ -68,7 +68,7 @@ function rowNode({row, project, projectLabel, depth, kidCount, asking, workers, 
   if (unread) body.append(el("span", "visually-hidden", "Unread"));
 
   node.append(dot(row, kind), body);
-  if (kidCount) node.append(foldButton(row, kidCount, unfolded, fold));
+  if (kidCount && !context) node.append(foldButton(row, kidCount, unfolded, fold));
   if (!depth && !context) node.append(settleButton(row, settle));
   node.onclick = () => visit(row.id);
   const showActions = () => rowActions(row, project + " · " + status);

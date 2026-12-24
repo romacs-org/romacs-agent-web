@@ -55,12 +55,11 @@ const TONES = {completed: "ok", done: "ok", failed: "failed", error: "failed", w
 const HUES = 4;
 
 export class Chat {
-  // PAINTED runs after each frame that drew new words or rows.  SESSIONOF
-  // answers the id of the session a message names, or null; VISIT opens it.
-  constructor(root, {painted = () => {}, sessionOf = () => null, visit = () => {}} = {}) {
+  // PAINTED runs after each frame that drew new words or rows.  VISIT opens
+  // the session a message names, by its id if it has one, and its title.
+  constructor(root, {painted = () => {}, visit = () => {}} = {}) {
     this.root = root;
     this.painted = painted;
-    this.sessionOf = sessionOf;
     this.visit = visit;
     this.frame = 0;
     this.reset();
@@ -110,7 +109,7 @@ export class Chat {
     switch (event.type) {
       case "input": return this.input(event);
       case "incoming": return this.input(event);
-      case "arrival": return this.received(event);
+      case "arrival": return event.from === "background task" ? this.background(event) : this.received(event);
       case "delta": return event.text && this.streamText(event, "text");
       case "thinking": return event.text && this.streamText(event, "thinking");
       case "message-end": return this.closeStream();
@@ -223,6 +222,11 @@ export class Chat {
     this.put(entry, event);
   }
 
+  // The harness's own work under this session, not another session's words.
+  background(event) {
+    expandable(this.note(event, `${event.from} ${event.state || "said"}${event.text ? `: ${event.text}` : ""}`), event.full);
+  }
+
   received(event) {
     this.closeStream();
     for (const message of receivedMessages(event)) {
@@ -256,11 +260,12 @@ export class Chat {
     const entry = el("div", `entry message ${way}`);
     entry.dataset.hue = this.hueOf(who);
     if (tone) entry.dataset.tone = tone;
-    const id = this.sessionOf(session, who);
-    const name = el(id ? "button" : "span", "who", `${glyph} ${who}`);
-    if (id) {
+    // Only sessions write in; what is sent may go to a harness's subagent.
+    const known = session || way === "incoming";
+    const name = el(known ? "button" : "span", "who", `${glyph} ${who}`);
+    if (known) {
       name.title = `Open ${who}`;
-      name.onclick = () => this.visit(id);
+      name.onclick = () => this.visit(session, who);
     }
     const head = el("div", "head"), body = el("div", "quote markdown");
     head.append(name);

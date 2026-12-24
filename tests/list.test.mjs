@@ -42,7 +42,7 @@ test("stateOf falls back cleanly on unknown keys", () => {
 });
 
 test("the inbox puts what needs you first, then pins, work under way and the rest by day", () => {
-  const midnight = 1_000_000, day = 86400;
+  const now = new Date(2026, 5, 15, 12), midnight = new Date(2026, 5, 15).getTime() / 1000, day = 86400;
   const rows = indexOf([
     row("monday", {last_time: midnight - 3 * day}),
     row("old", {last_time: 10}),
@@ -54,7 +54,7 @@ test("the inbox puts what needs you first, then pins, work under way and the res
     row("busy", {key: "working", last_time: 5}),
     row("settled", {key: "settled", last_time: midnight + 500}),
   ]);
-  const view = buildListView(rows, {midnight, isPinned: (_, id) => id === "pinned"});
+  const view = buildListView(rows, {now, isPinned: (_, id) => id === "pinned"});
   assert.deepEqual(view.items.map(item => item.heading || item.id), [
     "Needs you", "approval", "failed", "Pinned", "pinned", "Working", "busy",
     "Today", "today", "Yesterday", "evening", "This week", "monday", "Earlier", "old",
@@ -62,6 +62,13 @@ test("the inbox puts what needs you first, then pins, work under way and the res
   assert.deepEqual(headings(view)[0], ["Needs you", 2]);
   assert.equal(view.settledCount, 1);
   assert.deepEqual(view.finished.map(r => r.id), ["today", "evening", "monday", "old"]);
+});
+
+test("in Settled a parent shows as itself, whatever is live below it", () => {
+  const rows = indexOf([row("parent", {key: "settled"}), row("live", {parent: "parent", key: "limited"}), row("done", {parent: "parent", key: "completed"})]);
+  const [item] = entries(buildListView(rows, {settledView: true}));
+  assert.deepEqual([item.context, item.unfolded, item.kidCount], [false, false, 2]);
+  assert.deepEqual(entries(buildListView(rows)).map(entry => entry.id), ["parent", "live"]);
 });
 
 test("a session at work keeps its place while it writes", () => {

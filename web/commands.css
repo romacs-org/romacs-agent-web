@@ -12,8 +12,9 @@
 #commands input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-size: 1rem; }
 #commands .of { flex: none; min-width: 9ch; text-align: right; font-size: var(--small); color: var(--shadow); font-variant-numeric: tabular-nums; }
 #commands button { flex: none; width: 2.75rem; height: 100%; color: var(--note); font-size: 1.25rem; }
-/* As high whatever it holds: the prompt stays where it is while you type. */
-#commands ul { height: min(22rem, 46dvh); margin: 0; padding: 0 0.375rem calc(0.375rem + env(safe-area-inset-bottom)); overflow-y: auto; list-style: none; }
+/* As high whatever it holds: the prompt stays where it is while you type.
+   No higher than the keyboard leaves room for, under the prompt. */
+#commands ul { height: min(22rem, 46dvh, calc(100dvh - var(--keyboard) - 3.25rem)); margin: 0; padding: 0 0.375rem calc(0.375rem + env(safe-area-inset-bottom)); overflow-y: auto; list-style: none; }
 #commands li {
   display: flex; align-items: baseline; justify-content: space-between; gap: 2ch;
   padding: 0.625rem 0.5rem; border-radius: var(--r); line-height: 1.5rem; white-space: nowrap; cursor: pointer;
