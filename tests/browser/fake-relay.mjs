@@ -150,7 +150,7 @@ export class FakeRelay {
     this.complete = options.complete;
     this.requests = [];
     this.sockets = new Set();
-    this.openSessionId = null;
+    this.openSessions = new Set();
     this.nextCreated = 1;
     this.nextQueueId = 1;
     this.sessions = new Map();
@@ -220,7 +220,7 @@ export class FakeRelay {
     const unit = {seq: nextSeq, events: clone(events)};
     session.cursor.seq = Math.max(session.cursor.seq, nextSeq);
     session.units.push(unit);
-    if (this.openSessionId === sessionId) {
+    if (this.openSessions.has(sessionId)) {
       session.revision += 1;
       this.notify("agents/event", {
         session: sessionId,
@@ -236,7 +236,7 @@ export class FakeRelay {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error(`Unknown session: ${sessionId}`);
     session.row = {...session.row, ...clone(patch)};
-    if (this.openSessionId === sessionId) {
+    if (this.openSessions.has(sessionId)) {
       session.revision += 1;
       this.notify("agents/session.changed", {
         session: sessionId,
@@ -251,7 +251,7 @@ export class FakeRelay {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error(`Unknown session: ${sessionId}`);
     session.pending.set(request.handle.id, clone(request));
-    if (this.openSessionId === sessionId) {
+    if (this.openSessions.has(sessionId)) {
       session.revision += 1;
       this.notify("agents/pending.added", {
         session: sessionId,
@@ -306,7 +306,7 @@ export class FakeRelay {
       case "agents/session.open": {
         const session = this.sessions.get(params.id);
         if (!session) return fail("Session not found", "not-found");
-        this.openSessionId = session.row.id;
+        this.openSessions.add(session.row.id);
         return reply({
           cursor: clone(session.cursor),
           row: clone(session.row),
@@ -319,7 +319,7 @@ export class FakeRelay {
       }
 
       case "agents/session.close": {
-        if (this.openSessionId === params.id) this.openSessionId = null;
+        this.openSessions.delete(params.id);
         return reply({ok: true});
       }
 
@@ -360,7 +360,7 @@ export class FakeRelay {
           session.queue.push(item);
           reply({state: "queued"});
           queueMicrotask(() => {
-            if (this.openSessionId !== session.row.id) return;
+            if (!this.openSessions.has(session.row.id)) return;
             session.revision += 1;
             this.notify("agents/queue.changed", {
               session: session.row.id,
@@ -464,7 +464,7 @@ export class FakeRelay {
         }
         session.pending.delete(params.handle.id);
         reply({state: "applied"});
-        if (this.openSessionId === session.row.id) {
+        if (this.openSessions.has(session.row.id)) {
           session.revision += 1;
           this.notify("agents/pending.resolved", {
             session: session.row.id,

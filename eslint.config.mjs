@@ -1,7 +1,7 @@
 // Run by ./check.  Imports nothing, so the checkout needs no node_modules.
 
 // Values in, values out: these decide, and the other modules act on it.
-const PURE = ["list", "media", "messages", "output", "rows", "session", "text-width", "workers"];
+const PURE = ["list", "media", "messages", "output", "pieces", "rows", "session", "text-width", "workers"];
 
 const globals = names => Object.fromEntries(names.split(" ").map(name => [name, "readonly"]));
 const BROWSER = globals(["AbortController addEventListener cancelAnimationFrame clearTimeout confirm console crypto",

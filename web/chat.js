@@ -70,7 +70,8 @@ export class Chat {
     this.stream = null;      // the text or thinking block taking deltas
     this.thought = null;     // the last thinking block
     this.calls = new Map();  // tool id -> {entry, rowNode, under, name, input, row, live}
-    this.round = [];         // this round's text blocks, dimmed but the last when it ends
+    this.round = {blocks: [], over: false};   // this round's text blocks, dimmed but the last when it ends
+    this.leading = this.round;                // the first one drawn, which older words can join
     this.dirty = new Set();
     this.hues = new Map();   // who wrote -> their colour, in the order they came
     this.messages = 0;
@@ -304,7 +305,7 @@ export class Chat {
         entry.onclick = () => entry.setAttribute("aria-expanded", String(entry.classList.toggle("open")));
       } else {
         entry.append(copyButton("reply", () => stream.text), el("div", "body markdown"));
-        if (!event.parent) { this.round.push(entry); this.foldThought(); }
+        if (!event.parent) { this.round.blocks.push(entry); this.foldThought(); }
       }
       this.put(entry, event);
       const stream = {key, kind, entry, text: "", nested: !!event.parent};
@@ -495,9 +496,29 @@ export class Chat {
 
   // A round's prose before its last block dims, so its answer stands out.
   endRound() {
-    for (const block of this.round.slice(0, -1)) block.classList.add("dim");
-    this.round = [];
+    this.round.over = true;
+    dimRound(this.round);
+    this.round = {blocks: [], over: false};
   }
+
+  // Draw EVENTS above what is drawn, where a history can be cut (pieces.js):
+  // apart, with a stream and a round of their own, then put there at once.
+  drawAbove(events) {
+    const {root, stream, thought, round, leading} = this;
+    const first = {blocks: [], over: false};
+    Object.assign(this, {root: document.createDocumentFragment(), stream: null, thought: null, round: first});
+    for (const event of events) this.draw(event);
+    this.closeStream();
+    const above = this.root, last = this.round;
+    Object.assign(this, {root, stream, thought, round, leading: last === first ? leading : first});
+    leading.blocks.unshift(...last.blocks);   // the round the cut went through
+    if (leading.over) dimRound(leading);
+    root.prepend(above);
+  }
+}
+
+function dimRound({blocks}) {
+  for (const block of blocks.slice(0, -1)) block.classList.add("dim");
 }
 
 function label(selection) {

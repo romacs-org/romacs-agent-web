@@ -146,7 +146,7 @@ describe("the inbox", () => {
 
   it("shows a session read in the sidebar when its history comes late, or it widens", async t => {
     const relay = new FakeRelay(createGalleryFixture()), handle = relay.handleRpc.bind(relay), held = Promise.withResolvers();
-    relay.handleRpc = (ws, msg) => msg.method === "agents/session.history" ? held.resolve(() => handle(ws, msg)) : handle(ws, msg);
+    relay.handleRpc = (ws, msg) => msg.method === "agents/session.history" && msg.params.id === "talk" ? held.resolve(() => handle(ws, msg)) : handle(ws, msg);
     const {page, assertNoErrors} = await open(t, {relay});
     const talk = page.locator('.row.unread[data-id="talk"]');
     await entry(page, "talk").locator(".row-body").click();

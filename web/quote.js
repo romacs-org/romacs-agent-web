@@ -77,8 +77,9 @@ export function initQuote({
 
   // Navigation re-renders the log or leaves the thread: drop what was picked.
   function clear() {
-    text = "";
     pressing = false;
+    if (!text) return;   // reading the selection would lay the page out
+    text = "";
     show();
     const selection = document.getSelection();
     if (selection && selection.rangeCount && root.contains(selection.getRangeAt(0).commonAncestorContainer)) {

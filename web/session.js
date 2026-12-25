@@ -1,5 +1,7 @@
 import {createWorkers, applyWorkerEvent, reconcileWorkers, runningWorkers} from "./workers.js";
 
+const KEPT = 8;   // histories, at most 4000 units each
+
 const compatible = (a, b) => a && b && a.epoch === b.epoch && a.adapter === b.adapter;
 
 export async function loadHistory(readHistory, params) {
@@ -54,6 +56,7 @@ export class Session {
     this.pending = new Map();
     this.queue = [];
     this.held = [];
+    this.joined = false;   // whether `units' has the history, too
     this.workers = createWorkers();
     this.updateRow(row);
   }
@@ -66,6 +69,7 @@ export class Session {
   }
 
   async start(client, previous, recent) {
+    this.held = [];   // what came before this subscription is not of it
     const reply = await client.paged("agents/session.open", {id: this.id}, ["pending", "queue", "answering"]);
     this.cursor = reply.cursor;
     this.seq = reply.cursor.seq;
@@ -87,6 +91,7 @@ export class Session {
     const prefix = mergeOpenedSession(previous, reply, history);
     this.historyUnsupported = prefix.historyUnsupported;
     this.prepend(prefix);
+    this.joined = true;
   }
 
   // Only cache completed history reads. Live approvals, queue and worker
@@ -130,7 +135,10 @@ export class Session {
     if (history.units.length > 4000) return;
     recent.delete(this.id);
     recent.set(this.id, {cursor, history, top});
-    if (recent.size > 4) recent.delete(recent.keys().next().value);
+    if (recent.size <= KEPT) return;
+    // One read to its end is soon fetched again; a place further up is not found again.
+    const [first] = [...recent].find(([id, each]) => each.top == null && id !== this.id) ?? [...recent][0];
+    recent.delete(first);
   }
 
   async history(client, upto, after) {

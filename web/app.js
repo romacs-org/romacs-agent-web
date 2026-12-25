@@ -18,7 +18,8 @@ import {makeFeed} from "./feed.js";
 import {connect, uuid} from "./protocol.js";
 import {stateOf, kindOf, isSettled, needsYou, projectLabels, projectOf} from "./list.js";
 import {hueOf} from "./hues.js";
-import {Chat} from "./chat.js";
+import {makeTranscript} from "./transcript.js";
+import {makeWarm} from "./warm.js";
 import {buildAnswerPayload, pendingView} from "./pending.js";
 import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from "./models.js";
 import {whenStill} from "./swipe.js";
@@ -33,7 +34,9 @@ const recent = new Map();
 let open = null;                 // the followed session
 let query = "";
 let settledView = !!(window.history.state && window.history.state.settled);  // the Settled section shows
-const chat = new Chat($("events"), {painted: followLatest, visit: visitNamed});
+const transcript = makeTranscript({
+  scroller: $("scroller"), events: $("events"), latest: $("latest"), visit: visitNamed, filled: drawFilled,
+});
 
 // Open the session a message names: by its id, or by a title only one has.
 // Found when asked for, as its row may come after the message.
@@ -47,7 +50,7 @@ const openRow = () => open && (open.row || rows.get(open.id));
 
 let outstanding = 0;
 const renderActivity = activityPanel($("activity"), {
-  visit, ago, jump: id => chat.jump(id),
+  visit, ago, jump: id => transcript.jump(id),
   onCount(count) { outstanding = count; drawMeta(); },
 });
 let selectedSkills = [];
@@ -59,10 +62,12 @@ const feed = makeFeed(client, {
   whole: () => pruneSeen(rows), changed: refreshActivity, draw: drawList, drawSoon: drawPaced,
 });
 const {rows} = feed;
+const warm = makeWarm({client, recent, current: () => open?.id});
 
 function connectionState(state, err) {
   if (state === "closed" || state === "failed") {
     canComplete = welcomed = false;
+    warm.forget();
     hello = null;
     invalidate();
     newChat.invalidate();
@@ -160,6 +165,8 @@ function paintList() {
   else if (failure.querySelector(".empty-detail")?.textContent !== feed.error) {
     failure.replaceChildren(errorBox("Could not load sessions.", feed.error, feed.watch));
   }
+  // The next to be opened, most likely; more would keep Romacs busy for nothing.
+  if (welcomed && feed.current) warm.want(needsYou(rows.values(), isUnread).slice(0, 3));
 }
 
 function settleFinished() {
@@ -327,55 +334,85 @@ async function follow(id, retry = true) {
   invalidate();
   const previous = open?.id === id ? open : null;
   // Reconnecting, keep what is read and the place in it: only news is fetched.
-  if (previous && retry) previous.remember(recent, readingPosition());
+  if (previous && retry) previous.remember(recent, transcript.place());
   if (!previous) {
     leaveSession();
     narrow(false);
     $("message").value = readDraft(id);
     selectedSkills = draftSkills(id, $("message").value);
   }
-  const saved = recent.get(id);
   const session = new Session(id, rows.get(id), (change, events) => {
     if (open === session) sessionChanged(change, events);
   });
   session.draft = previous?.draft;
   session.read = previous?.read;
   open = session;
-  document.body.dataset.view = "thread";
-  $("earlier").hidden = true;
-  drawHeader();
-  drawPending();
-  drawQueue();
-  drawList();
-  if (!previous && saved) {
-    drawTranscript(saved.history);
-    offerEarlier(saved.history.from, false);
-    restorePosition(saved.top);
-  }
-  threadStatus(saved || previous?.complete ? null : ghosts("Loading conversation…"));
-  if (!welcomed) return;   // the welcome follows it again
+  // Asked before anything is drawn: the answer is on its way meanwhile.
+  const joined = welcomed && join(session, previous);
+  drawOpening(previous);
+  if (!joined) return;   // the welcome follows it again
   try {
-    const result = await session.start(client, previous, recent);
+    const result = await joined;
     if (open !== session) return;
     if (result === "reset") {
       recent.delete(id);
       if (retry) return follow(id, false);
       throw new Error("Session history changed again. Reopen to refresh.");
     }
-    threadStatus(null);
-    markOpenRead();
-    if (saved && session.reused === saved.history && session.units.length === saved.history.units.length) {
-      renderActivity(session, rows);
-      offerEarlier(session.from);
-      return;
-    }
-    const top = session.resumed ? readingPosition() : null;
-    redraw();
-    restorePosition(top);
+    drawJoined();
   } catch (err) {
     if (open !== session || err.kind === "disconnected") return;   // the next welcome follows it again
     threadStatus(errorBox("Could not load session.", err.message, () => follow(id)));
   }
+}
+
+// Subscribe to SESSION, once it is not being fetched ahead any more.
+async function join(session, previous) {
+  const fetching = warm.fetching(session.id);
+  if (fetching) {
+    await fetching;
+    if (open !== session) return;
+    drawSaved(session.id);
+  }
+  return session.start(client, previous, recent);
+}
+
+function drawOpening(previous) {
+  document.body.dataset.view = "thread";
+  $("earlier").hidden = true;
+  const saved = !previous && drawSaved(open.id);
+  threadStatus(saved || previous?.complete ? null : ghosts("Loading conversation…"));
+  drawHeader();
+  drawPending();
+  drawQueue();
+  drawList();
+}
+
+// The conversation as it was last seen, while its news is asked for.
+function drawSaved(id) {
+  const saved = recent.get(id);
+  if (!saved) return false;
+  transcript.show(saved.history.units, {top: () => saved.top});
+  offerEarlier(saved.history.from, false);
+  threadStatus(null);
+  return true;
+}
+
+function drawJoined() {
+  threadStatus(null);
+  markOpenRead();
+  const none = open.historyUnsupported ? "History isn't served for this session — showing live events."
+    : open.seq && !open.units.length ? "Romacs sent no history for this session." : null;
+  transcript.show(open.units, {none, top: () => open.resumed ? transcript.place() : null});
+  drawFilled();
+}
+
+// More of the transcript is drawn, if not all.
+function drawFilled() {
+  drawNarrow();
+  if (!open?.joined) return;
+  offerEarlier(open.from, transcript.whole);
+  renderActivity(open, rows);
 }
 
 // What the transcript waits on, or why it could not come: one at a time.
@@ -394,24 +431,8 @@ async function earlier() {
   const result = await session.earlier(client);
   if (!result || open !== session) return;
   if (result === "reset") return follow(session.id);
-  const height = scroller.scrollHeight, top = scroller.scrollTop;
-  redraw();
-  scroller.scrollTop = top + scroller.scrollHeight - height;
-}
-
-function drawTranscript(history) {
-  chat.reset();
-  if (history.historyUnsupported) chat.note({}, "History isn't served for this session — showing live events.");
-  else if (history.seq && !history.units.length) chat.note({}, "Romacs sent no history for this session.");
-  for (const unit of history.units) for (const event of unit.events) chat.draw(event);
-  if (chat.stream) chat.flushNow(chat.stream);
-  drawNarrow();
-}
-
-function redraw() {
-  drawTranscript(open);
-  offerEarlier(open.from);
-  renderActivity(open, rows);
+  transcript.showEarlier(session.units);
+  drawFilled();
 }
 
 // The open session's project, as the inbox names it.
@@ -460,7 +481,7 @@ function drawNow(row) {
   if (now.textContent === doing) return;
   now.hidden = !doing;
   now.replaceChildren(...(doing ? [dot(row), doing] : []));
-  followLatest();
+  transcript.stay();
 }
 
 // Read is what was on screen: the turns that came, in a transcript that
@@ -509,10 +530,8 @@ function sessionChanged(change, events) {
       drawPending();
       return drawQueue();
     case "events": {
-      for (const event of events) chat.draw(event);
-      chat.paintSoon();
+      if (open.joined) transcript.follow(open.units);   // else they are drawn with the history
       drawNarrow();
-      if (!pinned) $("latest").dataset.news = "true";
       // Streaming text changes neither the worker roster nor its jump targets.
       if (events.some(e => e.type !== "delta" && e.type !== "thinking" && e.type !== "tool-output")) {
         renderActivity(open, rows);
@@ -650,7 +669,7 @@ async function submit(mode = "now") {
       if (open.draft !== attempt) return;
       tray.removeSent(paths);
       open.draft = null;
-      toEnd();
+      transcript.toEnd();
     } else {
       if (open?.draft !== attempt) return;
       notice("Romacs could not confirm the message. Send again: it goes only once.");
@@ -723,14 +742,14 @@ const newChat = makeDraft({client, rows, isPinned, notice, composerCompletion, s
 function leaveSession() {
   if (document.body.dataset.view === "draft") newChat.clearAttachments();
   if (open) {
-    open.remember(recent, readingPosition());
+    open.remember(recent, transcript.place());
     client.request("agents/session.close", {id: open.id}).catch(() => {});
   }
   open = null;
   drawPending();
   renderActivity(null, rows);
   tray.clear();
-  chat.reset();
+  transcript.clear();
   drawNarrow();
   threadStatus(null);
 }
@@ -755,15 +774,15 @@ function narrow(on = !$("events").classList.contains("narrowed")) {
   $("narrow").setAttribute("aria-pressed", String(on));
   drawNarrow();
   markOpenRead();
-  if (open) toEnd();
+  if (open) transcript.toEnd();
 }
 
 function drawNarrow() {
   const on = $("events").classList.contains("narrowed");
-  $("narrow").hidden = !on && !chat.messages;
-  $("narrow-count").textContent = chat.messages;
+  $("narrow").hidden = !on && !transcript.messages;
+  $("narrow-count").textContent = transcript.messages;
   $("narrowed").hidden = !on;
-  $("narrowed-count").textContent = `${chat.messages} message${chat.messages === 1 ? "" : "s"} between agents`;
+  $("narrowed-count").textContent = `${transcript.messages} message${transcript.messages === 1 ? "" : "s"} between agents`;
 }
 $("narrow").onclick = () => narrow();
 $("widen").onclick = () => narrow(false);
@@ -782,43 +801,6 @@ for (const button of document.querySelectorAll(".paste")) {
   };
 }
 
-const scroller = $("scroller");
-const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; setPinned(true); };
-const below = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-// Null at the end, even while a hidden page has yet to scroll to it.
-const readingPosition = () => pinned ? null : scroller.scrollTop;
-function restorePosition(top) {
-  scroller.scrollTop = top ?? scroller.scrollHeight;
-  setPinned(top == null || below() <= 2);
-}
-// Whether the reader is at the end, so new words keep it in view. Scrolling
-// up at all leaves it, and a reply outgrowing the last scroll does not.
-let pinned = true, lastTop = 0;
-function setPinned(on) {
-  pinned = on;
-  lastTop = scroller.scrollTop;
-  $("latest").hidden = on;
-  if (on) delete $("latest").dataset.news;
-}
-scroller.addEventListener("scroll", () => {
-  setPinned(scroller.scrollTop < lastTop ? below() <= 2 : pinned || below() < 120);
-}, {passive: true});
-// Opening a row at the end grows it past the screen: that is reading, too.
-$("events").addEventListener("click", () => setPinned(below() <= 2));
-$("latest").onclick = toEnd;
-function followLatest() { if (open && pinned) toEnd(); }
-addEventListener("resize", followLatest);
-scroller.addEventListener("load", followLatest, true);
-scroller.addEventListener("loadedmetadata", followLatest, true);
-// A taller composer can cover the latest reply without resizing the window.
-// Only follow the bottom if the reader was there before the resize.
-let previousHeight = scroller.clientHeight;
-new ResizeObserver(() => {
-  const height = scroller.clientHeight;
-  if (open && height < previousHeight &&
-      scroller.scrollHeight - previousHeight - scroller.scrollTop <= 2) toEnd();
-  previousHeight = height;
-}).observe(scroller);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   markOpenRead();
@@ -911,4 +893,4 @@ initSearch({field: $("query"), list: $("rows"), paint: paintList,
 
 drawList();
 if (window.history.state?.id) follow(window.history.state.id);   // a reload: it fills once connected
-initCommands({rows, visit, isUnread, current: () => open?.id, inbox: toInbox, latest: toEnd});
+initCommands({rows, visit, isUnread, current: () => open?.id, inbox: toInbox, latest: transcript.toEnd});

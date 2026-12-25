@@ -74,7 +74,7 @@ describe("reading a conversation", () => {
   it("says a conversation is loading, and shows one error however often it is retried", async t => {
     const relay = new FakeRelay(), handle = relay.handleRpc.bind(relay), held = [];
     relay.handleRpc = (ws, msg) => {
-      if (msg.method === "agents/session.history") held.push([ws, msg]); else handle(ws, msg);
+      if (msg.method === "agents/session.history" && msg.params.id === "sess-done") held.push([ws, msg]); else handle(ws, msg);
     };
     const fail = () => {
       const [ws, {id}] = held.shift();

@@ -187,3 +187,26 @@ test("returning to older turns keeps the reading position and joins live events 
   assert.equal(fresh.resumed, false);
   assert.equal(recent.get("s").top, null);
 });
+
+test("a session drops what came before its own subscription", async () => {
+  // The last notices of the subscription that fetched it ahead.
+  const session = new Session("s", row);
+  session.notify("agents/pending.added", {revision: 1, request: {handle: {id: "old"}}});
+  await session.start({paged: async method => method.endsWith("open") ? reply : {cursor, units: []}});
+  assert.equal(session.pending.size, 0);
+  assert.equal(session.notify("agents/pending.added", {revision: 1, request: {handle: {id: "new"}}}), undefined);
+  assert.deepEqual([...session.pending.keys()], ["new"]);
+});
+
+test("the histories kept are few, and one with a place in it outlasts those read to the end", () => {
+  const recent = new Map();
+  const keep = (id, top) => {
+    const session = new Session(id, {id});
+    session.checkpoint(recent, cursor, {units: [], complete: true}, top);
+  };
+  keep("place", 300);
+  for (const id of "abcdefgh") keep(id, null);
+  assert.deepEqual([...recent.keys()], ["place", ..."bcdefgh"]);
+  for (const id of "ijklmnop") keep(id, 10);
+  assert.equal(recent.size, 8);
+});
