@@ -174,9 +174,9 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 .q-header { font-weight: 400; color: var(--note); }
 .option { display: flex; gap: 1ch; width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--card-needs-edge); background: var(--bg); text-align: left; line-height: 1.5rem; }
 .option + .option { border-top: 0; }
-.q-text + .option { border-radius: var(--r) var(--r) 0 0; }
+.option:not(.option + .option) { border-radius: var(--r) var(--r) 0 0; }
 .option:not(:has(+ .option)) { border-radius: 0 0 var(--r) var(--r); }
-.q-text + .option:not(:has(+ .option)) { border-radius: var(--r); }
+.option:not(.option + .option, :has(+ .option)) { border-radius: var(--r); }
 .option > span:not(.mark) { flex: 1; min-width: 0; }
 .option .go { flex: none; align-self: center; width: 1.25rem; height: 1.25rem; color: var(--needs); }   /* the composer's own arrow: it sends */
 .option .mark { flex: none; width: 2ch; text-align: center; color: var(--needs); }
@@ -199,8 +199,8 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 .choices:empty { display: none; }
 /* Taller than its room, it scrolls between what it is and its answers. */
 #pending > .ask > .choices { margin-top: 0.75rem; position: sticky; bottom: 0; margin-bottom: -0.625rem; padding-bottom: 0.625rem; background: var(--card-needs); }
-#pending > .ask > .choices::before { content: ""; position: absolute; inset: -2.5rem 0 auto; height: 2.5rem; background: linear-gradient(to top, var(--card-needs) 15%, transparent); pointer-events: none; opacity: 0; }
-/* While more waits under the answers, the last of it fades. */
+#pending > .ask > .choices::before { content: "↓ more"; position: absolute; inset: -1.75rem 0 auto; height: 1.75rem; line-height: 1.75rem; text-align: center; font-size: var(--small); color: var(--needs); background: linear-gradient(to top, var(--card-needs) 60%, transparent); pointer-events: none; opacity: 0; }
+/* While more waits under the answers, it says so. */
 @supports (animation-timeline: --stack) {
   .composer-stack { scroll-timeline: --stack; }
   #pending > .ask > .choices::before { animation: more-below linear; animation-timeline: --stack; }
@@ -208,10 +208,14 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 @keyframes more-below { from, 85% { opacity: 1; } to { opacity: 0; } }
 .ask[data-kind="question"] > .ask-head { position: sticky; top: 0; margin-top: -0.625rem; padding-block: 0.625rem 0.25rem; background: var(--card-needs); }
 .ask[data-kind="question"] > .ask-head::after { content: ""; position: absolute; inset: 100% 0 auto; height: 0.5rem; background: linear-gradient(var(--card-needs), transparent); pointer-events: none; }
-/* On a phone there is one place to write: the question's own, unless a message is begun. */
+/* On a phone there is one place to write: the question's own, unless you begin a message. */
+.write { display: none; align-items: center; gap: 1ch; flex: 1; font-size: 1rem; color: var(--note); }
 @media (max-width: 767px) {
-  #composer:has(.q-free):has(#attachments:empty):has(#message:placeholder-shown) .prompt-row { display: none; }
-  #composer:has(.q-free):has(#attachments:empty):has(#message:placeholder-shown) .hud { border-bottom: 0; }
+  #composer:has(.q-free):has(#attachments:empty):has(#message:placeholder-shown):not([data-writing]) {
+    & .prompt-row, & .hud > :not(.write, .mx) { display: none; }
+    & .hud { border-bottom: 0; }
+    & .write { display: flex; }
+  }
 }
 .choice.deny { border-color: var(--card-failed-edge); color: var(--failed); }
 @media (max-width: 767px) { #pending > .ask > .choices .choice { flex: 1 1 auto; } }
@@ -223,8 +227,8 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
   width: 100%; max-width: calc(var(--column) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) max(0.625rem, env(safe-area-inset-bottom));
 }
 #composer { display: flex; flex-direction: column; max-height: 70dvh; }
-#composer:has(.ask[data-kind="question"]) { max-height: calc(100dvh - var(--head) - 0.75rem); }
-.ended:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 2ch; margin-bottom: 0.625rem; font-size: var(--small); color: var(--note); }
+#composer:has(.ask[data-kind="question"]) { max-height: calc(100dvh - var(--head) - 5rem); }
+.ended:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 2ch; padding-block: 0.625rem; border-top: 1px solid var(--rule); line-height: 1.4; font-size: var(--small); color: var(--note); }
 .ended .btn { flex: none; color: var(--ink); }
 /* Romacs's floating composer: a rimmed card, lit while you write in it. */
 .composer-card { flex: none; border: 1px solid var(--rim); border-radius: 0.625rem; padding: 0 0.25rem 0 0.75rem; background: var(--card); }

@@ -927,6 +927,9 @@ function startHere() {
   newSession(row && {cwd: row.cwd, provider: row.provider, model: row.model, effort: row.effort});
 }
 $("start-here").onclick = startHere;
+// A question holds the phone's one place to write, until you want the other.
+$("write").onclick = () => { $("composer").dataset.writing = ""; $("message").focus(); };
+$("message").addEventListener("blur", () => { delete $("composer").dataset.writing; });
 $("switch-new").onclick = () => { $("switch").close(); startHere(); };
 
 initLightbox();

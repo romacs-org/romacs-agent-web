@@ -531,6 +531,10 @@ describe("romacs-agent-web browser smoke tests", () => {
     ask("one", [name]);
     await page.getByText("Short", {exact: true}).waitFor();
     assert.equal(await isVisible(page, "#message"), false, "one place to write");
+    await page.click("#write");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "message");
+    await page.focus("#pending .q-free");
+    assert.equal(await isVisible(page, "#message"), false);
     assert.equal(await page.locator("#pending .allow").isVisible(), false);
     await page.click("#pending .option");
     await page.locator("#pending .ask").waitFor({state: "detached"});

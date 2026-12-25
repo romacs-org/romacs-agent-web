@@ -19,8 +19,8 @@ export const requestChoices = request =>
 export function pendingHeadline(request) {
   if (request.kind === "plan") return "📋 Proceed with this plan?";
   if (request.kind === "question") {
-    const n = request.questions?.length;
-    return n > 1 ? `◆ Asks you ${n} questions` : "◆ Asks you";
+    const {length: n = 0, 0: only} = request.questions || [];
+    return n > 1 ? `◆ Asks you ${n} questions` : `◆ ${only?.text || "Asks you"}`;
   }
   return request.tool ? `◆ ${toolRow(request.tool.name, request.tool.input)}` : `◆ ${request.kind}`;
 }
@@ -83,10 +83,12 @@ const MARKS = {one: ["○", "●"], many: ["☐", "☑"]};
 
 function questionNode(question, entry, submit) {
   const box = el("div", "question");
-  const text = el("div", "q-text");
-  if (question.header) text.append(el("span", "q-header", `${question.header} · `));
-  text.append(question.text);
-  box.append(text);
+  if (entry.request.questions.length > 1) {   // one alone is the card's headline
+    const text = el("div", "q-text");
+    if (question.header) text.append(el("span", "q-header", `${question.header} · `));
+    text.append(question.text);
+    box.append(text);
+  }
   const marks = MARKS[question.select === "many" ? "many" : "one"], atOnce = answersAtOnce(entry.request.questions);
   const options = (question.options || []).map(option => {
     const button = el("button", "option");

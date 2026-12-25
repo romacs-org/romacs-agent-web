@@ -251,9 +251,8 @@ body:not([data-view="draft"]) #draft { display: none; }
 
 .model-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 #switch-provider { font-size: var(--small); color: var(--note); overflow-wrap: anywhere; }
-#switch-new { text-align: left; min-height: 2.75rem; color: var(--link); font-size: 0.875rem; }
-#switch-new:hover { text-decoration: underline; text-underline-offset: 3px; }
-#switch .btn { flex: 1; }
+#switch-new { background: none; color: var(--note); }
+#switch .sheet-actions .btn { flex: 1; }
 .pickers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(6.5rem, 1fr); gap: 0.625rem; }
 #switch .pickers { grid-template-columns: 1.5fr 1fr; }
 .pickers > div { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
