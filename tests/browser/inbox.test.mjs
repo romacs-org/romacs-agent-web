@@ -218,7 +218,7 @@ describe("the inbox", () => {
     assertNoErrors();
   });
 
-  it("offers in M-x first the sessions that need you, and all commands once you type", async t => {
+  it("offers in a chat's M-x first what needs you, and all commands once you type", async t => {
     const {page, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT});
     await entry(page, "talk").locator(".row-body").click();
     await page.locator("#events .message").first().waitFor();
@@ -226,7 +226,7 @@ describe("the inbox", () => {
     await page.click("#thread .mx");
     const names = await page.locator("#completions li > span").allTextContents();
     assert.ok(!names.includes("Choose model"), "it has a button on the page");
-    assert.deepEqual(names.slice(0, 5), ["Deploy the site", "Name the release", "Build for macOS", "Never began", "New session"]);
+    assert.deepEqual(names.slice(0, 5), ["Deploy the site", "Name the release", "Build for macOS", "New session", "Rename session"]);
     assert.match(await page.locator("#completions [data-needs]").first().textContent(), / · approve$/);
     await page.fill("#command-query", "choose mod");
     assert.deepEqual(await page.locator("#completions li > span").allTextContents(), ["Choose model"]);

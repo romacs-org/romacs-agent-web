@@ -200,14 +200,16 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 /* Taller than its room, it scrolls between what it is and its answers. */
 #pending > .ask > .choices { margin-top: 0.75rem; position: sticky; bottom: 0; margin-bottom: -0.625rem; padding-bottom: 0.625rem; background: var(--card-needs); }
 #pending > .ask > .choices::before { content: "↓ more"; position: absolute; inset: -1.75rem 0 auto; height: 1.75rem; line-height: 1.75rem; text-align: center; font-size: var(--small); color: var(--needs); background: linear-gradient(to top, var(--card-needs) 60%, transparent); pointer-events: none; opacity: 0; }
-/* While more waits under the answers, it says so. */
+/* It says when more waits under the answers, and marks what went above. */
 @supports (animation-timeline: --stack) {
   .composer-stack { scroll-timeline: --stack; }
   #pending > .ask > .choices::before { animation: more-below linear; animation-timeline: --stack; }
+  #pending > .ask > .ask-head::after { animation: more-above linear; animation-timeline: --stack; }
 }
+@keyframes more-above { 5%, to { opacity: 1; } }
 @keyframes more-below { from, 85% { opacity: 1; } to { opacity: 0; } }
 .ask[data-kind="question"] > .ask-head { position: sticky; top: 0; margin-top: -0.625rem; padding-block: 0.625rem 0.25rem; background: var(--card-needs); }
-.ask[data-kind="question"] > .ask-head::after { content: ""; position: absolute; inset: 100% 0 auto; height: 0.5rem; background: linear-gradient(var(--card-needs), transparent); pointer-events: none; }
+.ask[data-kind="question"] > .ask-head::after { content: ""; position: absolute; inset: 100% 0 auto; height: 1rem; border-top: 1px solid var(--card-needs-edge); background: linear-gradient(var(--card-needs) 25%, transparent); pointer-events: none; opacity: 0; }
 /* On a phone there is one place to write: the question's own, unless you begin a message. */
 .write { display: none; align-items: center; gap: 1ch; flex: 1; font-size: 1rem; color: var(--note); }
 @media (max-width: 767px) {

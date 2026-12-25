@@ -28,8 +28,8 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
     }
     if (view === "list") {
       const sweep = document.getElementById("settle-finished"), settled = document.getElementById("settled");
-      if (sweep) add(`${sweep.textContent} finished`, click("settle-finished"));
       if (!settled.hidden) add(settled.textContent.startsWith("Settled") ? "Show settled" : "Inbox", click("settled"));
+      if (sweep) add(`${sweep.textContent} finished`, click("settle-finished"));
     }
     if (view === "draft") add("Choose project", click("draft-project"), onPage);
     if (view === "thread") {
@@ -70,11 +70,12 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
     item.run();
   }
 
-  // Before you type: the sessions that need you, the commands without a
-  // button on the page (ONPAGE), and the other sessions; else all there is.
+  // Before you type: in a chat the first few sessions that need you, which
+  // the inbox shows itself; the commands without a button on the page
+  // (ONPAGE); and the other sessions.  Else all there is.
   function offered() {
-    const rest = all.filter(({needs, onPage}) => !needs && !onPage);
-    const found = [...all.filter(({needs}) => needs), ...rest];
+    const first = document.body.dataset.view === "list" ? [] : all.filter(({needs}) => needs).slice(0, 3);
+    const found = [...first, ...all.filter(item => !item.onPage && !first.includes(item))];
     return found.length ? found : all;
   }
 
@@ -93,10 +94,12 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
       option.classList.toggle("session", needs != null);
       const about = el("small");
       if (needs) about.dataset.needs = needs;
-      const where = el("span", "", project || "command");
-      if (project) where.dataset.hue = hueOf(project);
-      about.append(where);
-      if (project && why) about.append(el("i", "", " · "), el(needs ? "b" : "i", "", why));
+      if (project) {
+        const where = el("span", "", project);
+        where.dataset.hue = hueOf(project);
+        about.append(where);
+        if (why) about.append(el("i", "", " · "), el(needs ? "b" : "i", "", why));
+      }
       option.append(about);
       option.onclick = () => run(index);
       return option;

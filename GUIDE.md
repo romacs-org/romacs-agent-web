@@ -68,7 +68,7 @@ lists every module for preloading, so add new ones there.
   `output.js` tracks their live previews. `markdown.js` reuses completed
   blocks during streaming and renders the whole reply on completion.
 - `pending.js` derives approval choices and answer payloads and keeps
-  input state per request. `media.js` classifies attachments and extracts
+  input state per request. A question comes with no choices of its own. `media.js` classifies attachments and extracts
   local references. `images.js` handles previews, uploads and playback.
 
 - `style.css` names its colours after what they are for in Romacs and holds
@@ -94,13 +94,20 @@ what is finished and read.
 
 In a session, the button with two arrows counts the messages between agents in the turns
 loaded. Tap it to narrow the transcript to them, and tap a name to open that
-session.
+session. On the narrowest phones it is in `M-x` alone.
+
+A question of one choice is answered by a tap on an option, or in your own
+words. Several are sent together, once each has an answer. On a phone,
+**Message instead** opens the composer meanwhile.
+
+Romacs can refuse a message to a session that ended, until you resume it
+there. **New session** starts another in its project.
 
 ## Commands and media
 
 Tap **M-x** or press Alt+X or Ctrl/Cmd+K outside text fields. It offers the
-sessions that need you, then the commands without a button on the page, then the
-other sessions. Type part of any command, project or session title. Use arrows or Ctrl+N/P to choose, Enter to
+commands without a button on the page, then sessions; in a session, the first
+few that need you come before them. Type part of any command, project or session title. Use arrows or Ctrl+N/P to choose, Enter to
 run, and Escape or Ctrl+G to cancel. Ctrl/Cmd+Enter sends a message.
 
 With the inbox on screen, press `/` outside text fields, or Ctrl+S anywhere, to

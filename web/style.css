@@ -253,6 +253,7 @@ body:not([data-view="draft"]) #draft { display: none; }
 #switch-provider { font-size: var(--small); color: var(--note); overflow-wrap: anywhere; }
 #switch-new { background: none; color: var(--note); }
 #switch .sheet-actions .btn { flex: 1; }
+#switch .sheet-actions { padding-top: 0.75rem; border-top: 1px solid var(--rule); }
 .pickers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(6.5rem, 1fr); gap: 0.625rem; }
 #switch .pickers { grid-template-columns: 1.5fr 1fr; }
 .pickers > div { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
