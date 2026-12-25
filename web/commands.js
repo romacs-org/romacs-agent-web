@@ -23,7 +23,8 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
       add("Inbox", inbox, onPage);
       add("Choose model", click(prefix + "model"), onPage);
       add("Attach media", click(prefix + "attach"), onPage);
-      add("Focus composer", () => document.getElementById(prefix + "message").focus(), onPage);
+      const message = document.getElementById(prefix + "message");
+      if (message.checkVisibility()) add("Focus composer", () => message.focus(), onPage);
     }
     if (view === "list") {
       const sweep = document.getElementById("settle-finished"), settled = document.getElementById("settled");

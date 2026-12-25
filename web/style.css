@@ -183,6 +183,8 @@ body:not([data-view="draft"]) #draft { display: none; }
 }
 #meta > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #meta .dot { overflow: visible; }
+#meta .dot[data-kind="you"] + span { color: var(--needs); }
+#meta .dot[data-kind="failed"] + span { color: var(--failed); }
 #meta .sep + .dot[data-kind="idle"] { display: none; }
 #meta .pending-count, .sep { flex: none; }
 /* The borrowed "…" is a quarter wider than two letters: no gap after it. */
@@ -194,7 +196,7 @@ body:not([data-view="draft"]) #draft { display: none; }
   #meta:has(.pending-count) .detail { display: none; }
 }
 @media (max-width: 359px) {
-  #meta .detail { display: none; }
+  #meta .detail, #thread:has(#narrow:not([hidden])) #meta .dot[data-kind="done"] + span { display: none; }
   #meta .place { max-width: 12.25ch; }
 }
 

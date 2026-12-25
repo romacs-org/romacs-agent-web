@@ -93,7 +93,10 @@ function questionNode(question, entry, submit) {
     const words = el("span", null, option.label);
     if (option.description) words.append(el("small", null, option.description));
     const mark = el("span", "mark");
-    button.append(...(atOnce ? [words, el("span", "go", "›")] : [mark, words]));
+    if (atOnce) {
+      button.append(words);
+      button.insertAdjacentHTML("beforeend", '<svg class="go" aria-hidden="true"><use href="#i-up"/></svg>');
+    } else button.append(mark, words);
     button.onclick = () => {
       if (entry.busy) return;
       entry.answers = toggleAnswerOption(entry.answers, question, option.id);

@@ -530,6 +530,7 @@ describe("romacs-agent-web browser smoke tests", () => {
     // One question of one choice: a tap answers it.
     ask("one", [name]);
     await page.getByText("Short", {exact: true}).waitFor();
+    assert.equal(await isVisible(page, "#message"), false, "one place to write");
     assert.equal(await page.locator("#pending .allow").isVisible(), false);
     await page.click("#pending .option");
     await page.locator("#pending .ask").waitFor({state: "detached"});
@@ -544,8 +545,9 @@ describe("romacs-agent-web browser smoke tests", () => {
     assert.deepEqual(answers().answers, {q1: {options: [], text: "Zenith"}});
 
     // Several: sent once each has an answer.
-    ask("many", [name, {id: "q2", text: "Which hosts?", select: "many", free_text: false, options: [option("o1", "Forge"), option("o2", "Latchkey")]}]);
+    assert.equal(await isVisible(page, "#message"), true);
     await page.fill("#message", "A draft");
+    ask("many", [name, {id: "q2", text: "Which hosts?", select: "many", free_text: false, options: [option("o1", "Forge"), option("o2", "Latchkey")]}]);
     await page.fill("#pending .q-free", "Zenith");
     await page.press("#pending .q-free", "Enter");
     assert.equal(await page.inputValue("#message"), "A draft");

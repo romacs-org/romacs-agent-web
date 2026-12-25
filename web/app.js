@@ -707,6 +707,7 @@ function drawModel() {
   const row = open && (open.row || rows.get(open.id));
   const chip = $("model");
   chip.hidden = !row;
+  $("ended").hidden = row?.key !== "ended";
   if (!row) return;
   const parts = [el("span", "name", modelLabel(row.provider, row.model))];
   if (providerOf(row)) parts.unshift(el("span", "provider", providerOf(row)));
@@ -921,11 +922,12 @@ linkPickers({model: $("switch-model"), effort: $("switch-effort")});
 $("model").onclick = chooseModel;
 $("switch-form").onsubmit = switchModel;
 $("switch-cancel").onclick = () => { $("switch").close(); };
-$("switch-new").onclick = () => {
+function startHere() {
   const row = open && (open.row || rows.get(open.id));
-  $("switch").close();
   newSession(row && {cwd: row.cwd, provider: row.provider, model: row.model, effort: row.effort});
-};
+}
+$("start-here").onclick = startHere;
+$("switch-new").onclick = () => { $("switch").close(); startHere(); };
 
 initLightbox();
 initSearch({field: $("query"), list: $("rows"), paint: paintList,

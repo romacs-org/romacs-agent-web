@@ -242,6 +242,18 @@ describe("the inbox", () => {
     assertNoErrors();
   });
 
+  it("says before you write that a session ended, and starts another in its place", async t => {
+    const {page, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT});
+    await entry(page, "talk").locator(".row-body").click();
+    await page.locator("#message").waitFor();
+    assert.equal(await page.locator("#start-here").isVisible(), false);
+    await page.click("#back");
+    await entry(page, "ended").locator(".row-body").click();
+    await page.click("#start-here");
+    await page.waitForSelector('body[data-view="draft"]');
+    assertNoErrors();
+  });
+
   it("offers in M-x what there is without a session", async t => {
     const relay = new FakeRelay(createGalleryFixture());
     const {page, assertNoErrors} = await open(t, {relay, viewport: MOBILE_VIEWPORT});
