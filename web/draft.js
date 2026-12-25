@@ -75,7 +75,7 @@ export function makeDraft({client, rows, isPinned, notice, composerCompletion, s
       projects = reply.projects || [];
       save("projects", projects);
     } catch (err) {
-      notice(`Could not list projects: ${err.message}`);
+      if (err.kind !== "disconnected") notice(`Could not list projects: ${err.message}`);
     }
     loading = false;
     displayProjects();
@@ -174,5 +174,5 @@ export function makeDraft({client, rows, isPinned, notice, composerCompletion, s
     loadProjects();
     $("draft-message").focus();
   };
-  return {show, drawModel, invalidate, clearAttachments: tray.clear};
+  return {show, drawModel, loadProjects, invalidate, clearAttachments: tray.clear};
 }

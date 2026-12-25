@@ -10,7 +10,7 @@ const ids = feed => [...feed.rows.keys()].sort().join();
 function make(board, inbox) {
   const asks = [], heard = [];
   const client = {paged: (method, params, keys, onFirst) => new Promise((resolve, reject) => asks.push({params, onFirst, resolve, reject}))};
-  const on = Object.fromEntries(["whole", "changed", "draw", "drawSoon", "failed"].map(name => [name, () => heard.push(name)]));
+  const on = Object.fromEntries(["whole", "changed", "draw", "drawSoon"].map(name => [name, () => heard.push(name)]));
   return {asks, heard, feed: makeFeed(client, on, {cached: key => Promise.resolve(key === "board" ? board : inbox), save() {}})};
 }
 
@@ -30,9 +30,9 @@ test("saved sessions show before Romacs answers, and only news is asked for", as
 
 test("the saved inbox shows while the thousands settled are read", async () => {
   let give;
-  const {feed} = make(new Promise(resolve => give = resolve), {rows: [row("a")]});
+  const {feed} = make(new Promise(resolve => give = resolve), {rows: [row("a"), row("gone since")]});
   await tick();
-  assert.equal(ids(feed), "a");
+  assert.equal(ids(feed), "a,gone since");
   give({generation: "g", revision: 7, rows: [row("a"), row("old", {key: "settled", cwd: "/q/p"})]});
   assert.equal(await feed.welcome("g"), false);
   assert.equal(ids(feed), "a,old");
@@ -69,7 +69,7 @@ test("the first page shows, and a change that came with it is applied after the 
 });
 
 test("a missed change is read again, and a lost connection is no error", async () => {
-  const {feed, asks, heard} = make(null);
+  const {feed, asks} = make(null);
   await feed.welcome("g");
   feed.watch();
   asks[0].resolve({revision: 3, rows: [row("a")], removed: []});
@@ -79,9 +79,9 @@ test("a missed change is read again, and a lost connection is no error", async (
   asks[1].reject(Object.assign(new Error("disconnected"), {kind: "disconnected"}));
   await tick();
   assert.equal(feed.error, null);
+  assert.equal(feed.current, false, "until the next welcome, a change may be missing");
   feed.watch();
   asks[2].reject(new Error("Store unreadable"));
   await tick();
   assert.deepEqual([feed.status, feed.error], ["error", "Store unreadable"]);
-  assert.ok(heard.includes("failed"));
 });

@@ -50,16 +50,16 @@ const renderActivity = activityPanel($("activity"), {
 });
 let selectedSkills = [];
 let canComplete = false;
+let welcomed = false;            // Romacs said hello, and the saved list is in: a session can be followed
 const client = connect({onWelcome: welcome, onNotify: notify, onState: connectionState});
 const feed = makeFeed(client, {
   whole: () => pruneSeen(rows), changed: refreshActivity, draw: drawList, drawSoon: drawPaced,
-  failed: why => notice(`Could not refresh sessions: ${why}`),
 });
 const {rows} = feed;
 
 function connectionState(state, err) {
   if (state === "closed" || state === "failed") {
-    canComplete = false;
+    canComplete = welcomed = false;
     invalidate();
     newChat.invalidate();
   }
@@ -75,10 +75,12 @@ async function welcome(reply) {
     // Another service: what the open session holds is no base to resume from.
     if (open) open.complete = false;
   }
+  welcomed = true;
   loadProviders(client).then(() => { drawList(); if (open) drawHeader(); else newChat.drawModel(); }).catch(() => {});
   feed.watch();
   if (open) follow(open.id);
-  else if (window.history.state?.draft && document.body.dataset.view !== "draft") draft();
+  else if (document.body.dataset.view === "draft") newChat.loadProjects();
+  else if (window.history.state?.draft) draft();
 }
 
 /* The list */
@@ -144,8 +146,11 @@ let finished = [];
 function paintList() {
   const whole = feed.status === "ready";
   if (rows.size || whole) finished = inbox.render(feed.index(), {query, settledView, whole, current: open?.id});
-  else if (feed.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", feed.error, feed.watch));
+  else if (feed.status === "error") $("rows").replaceChildren();
   else if (!$("rows").querySelector(".ghosts")) $("rows").replaceChildren(ghosts("Loading sessions…"));
+  const failure = $("list-status");
+  if (feed.status !== "error") failure.replaceChildren();
+  else if (!failure.firstChild) failure.append(errorBox("Could not load sessions.", feed.error, feed.watch));
 }
 
 function settleFinished() {
@@ -313,6 +318,7 @@ async function follow(id, retry = true) {
     restorePosition(saved.top);
   }
   threadStatus(saved || previous?.complete ? null : ghosts("Loading conversation…"));
+  if (!welcomed) return;   // the welcome follows it again
   try {
     const result = await session.start(client, previous, recent);
     if (open !== session) return;

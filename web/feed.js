@@ -8,8 +8,7 @@ import {indexRows, isSettled, projectLabels} from "./list.js";
 const usable = reply => Array.isArray(reply?.rows) && reply.rows.every(row => typeof row?.id === "string");
 
 // ON hears `whole' once every session is here, `changed' with the rows that
-// came, `draw' and, for a change that can wait its turn, `drawSoon', and
-// `failed' with why a refresh did not come.
+// came, `draw' and, for a change that can wait its turn, `drawSoon'.
 export function makeFeed(client, on, storage = {cached, save}) {
   const rows = new Map();          // id -> row; only `put' changes it
   let index = null;                // what the inbox derives from the rows, until one changes
@@ -28,23 +27,31 @@ export function makeFeed(client, on, storage = {cached, save}) {
     for (const id of removed) if (rows.delete(typeof id === "string" ? id : id.id)) labels = null;
   }
 
+  // ALL are every session there is: others here are gone.
+  function replace(all) {
+    const here = new Set(all.map(row => row.id));
+    put(all, [...rows.keys()].filter(id => !here.has(id)));
+  }
+
   const names = () => labels ??= projectLabels([...rows.values()]);
 
   // The sessions as they were, to look at before Romacs answers: those in the
   // inbox, soon read, then with the thousands settled a base to go on from.
   async function restore() {
     const [inbox, board] = ["inbox", "board"].map(storage.cached);
-    show(await inbox);
+    const first = await inbox;
+    if (usable(first)) show(first);
     const saved = await board;
-    if (show(saved)) ({generation, revision} = saved);
+    if (!usable(saved)) return;
+    replace(saved.rows);
+    ({generation, revision} = saved);
+    show(saved);
   }
 
-  function show(saved) {
-    if (!usable(saved)) return false;
-    put(saved.rows, saved.removed);
-    on.changed(saved.rows);
+  function show(some) {
+    put(some.rows, some.removed);
+    on.changed(some.rows);
     on.draw();
-    return true;
   }
 
   const restored = restore();
@@ -62,18 +69,15 @@ export function makeFeed(client, on, storage = {cached, save}) {
   async function watch() {
     const mine = ++run;
     held = [];
-    if (status !== "ready") {
-      status = "loading"; error = null;
-      on.draw();
-    }
+    status = "loading"; error = null;
+    on.draw();
     const base = revision != null ? {since: revision, generation} : {};
     try {
       const reply = await client.paged("agents/sessions.watch", base, ["rows", "removed"],
         first => { if (mine === run) show(first); });   // those in use come first
       if (mine !== run) return;
       const reset = reply.reset || revision == null;
-      const here = new Set(reply.rows.map(row => row.id));
-      put(reply.rows, reset ? [...rows.keys()].filter(id => !here.has(id)) : reply.removed);
+      if (reset) replace(reply.rows); else put(reply.rows, reply.removed);
       revision = reply.revision;
       const pending = held;
       held = null;
@@ -93,7 +97,6 @@ export function makeFeed(client, on, storage = {cached, save}) {
       if (err.kind === "disconnected") return;   // the next welcome asks again
       status = "error";
       error = err.message || "Request failed";
-      if (rows.size) on.failed(error);
       on.draw();
     }
   }

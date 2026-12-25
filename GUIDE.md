@@ -71,12 +71,12 @@ every page, cut both again with fontTools' `pyftsubset` from Iosevka and give
   saved copy before Romacs answers, and a first page while the rest comes.
 - `list.js` derives the inbox's sections, order and labels from session
   snapshots, `entry.js` the words of one entry. `seen.js` says what is unread.
-  `indexRows` reads every session, so `feed.js` keeps its result until
-  `put` changes one, and the projects' names until a directory does. `buildListView` runs on each paint and letter
-  searched, and reads only the roots.
-  `inbox.js` updates the corresponding DOM rows. Replace changed row
-  objects instead of mutating them so the inbox can reuse unchanged rows.
-  `search.js` handles the inbox's search keys.
+  `indexRows` reads every session, so `feed.js` keeps its result until `put`
+  changes one, and the projects' names until a directory does. `buildListView`
+  runs on each paint and letter searched, and reads only the roots. `inbox.js`
+  updates the corresponding DOM rows. Replace changed row objects instead of
+  mutating them so the inbox can reuse unchanged rows. `search.js` handles the
+  inbox's search keys.
 - `chat.js` renders the transcript. `messages.js` finds what sessions wrote
   to each other in it. `rows.js` formats tool calls and
   `output.js` tracks their live previews. `markdown.js` reuses completed

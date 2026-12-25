@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import {after, before, describe, it} from "node:test";
 import {DESKTOP_VIEWPORT, MOBILE_VIEWPORT, createBrowserHarness} from "./harness.mjs";
+import {FakeRelay} from "./fake-relay.mjs";
 
 async function isVisible(page, selector) {
   return page.locator(selector).isVisible();
@@ -43,6 +44,47 @@ describe("romacs-agent-web browser smoke tests", () => {
     for (const [ws, msg] of held.splice(0)) handle(ws, msg);
     await page.locator("#events .entry").first().waitFor();
     assert.equal(await page.textContent("#thread-status"), "");
+    app.assertNoErrors();
+  });
+
+  it("follows a session once, however early it was opened", async t => {
+    const app = await harness.openApp({viewport: MOBILE_VIEWPORT, hasTouch: true});
+    t.after(app.close);
+    const {page, relay} = app, handle = relay.handleRpc.bind(relay), held = [], asked = [];
+    const isSaved = () => page.evaluate(async () => !!await (await import("/cache.js")).cached("board"));
+    while (!await isSaved()) await page.waitForTimeout(50);
+    // The socket is open, and Romacs has yet to say hello.
+    relay.handleRpc = (ws, msg) => { asked.push(msg.method); held.push([ws, msg]); };
+    await page.reload();
+    await page.tap('.row[data-id="sess-claude"] .row-body');
+    await page.locator("#thread-status").getByText("Loading conversation…").waitFor();
+    assert.deepEqual(asked, ["agents/hello"]);
+    relay.handleRpc = (ws, msg) => { asked.push(msg.method); handle(ws, msg); };
+    for (const [ws, msg] of held) handle(ws, msg);
+    await page.locator("#events .entry").first().waitFor();
+    assert.equal(asked.filter(method => method === "agents/session.open").length, 1);
+    app.assertNoErrors();
+  });
+
+  it("offers to try again when the rest of the list does not come", async t => {
+    const relay = new FakeRelay(), handle = relay.handleRpc.bind(relay);
+    let broken = true;
+    relay.handleRpc = (ws, msg) => {
+      const send = data => ws.send(JSON.stringify({jsonrpc: "2.0", id: msg.id, ...data}));
+      if (msg.method === "agents/page") return send({error: {code: -32000, message: "The page is stale"}});
+      if (msg.method !== "agents/sessions.watch" || !broken) return handle(ws, msg);
+      const [first] = relay.sessions.values();
+      send({result: {revision: relay.listRevision, reset: true, rows: [first.row], removed: [], more: "next"}});
+    };
+    const app = await harness.openApp({viewport: MOBILE_VIEWPORT, hasTouch: true, relay});
+    t.after(app.close);
+    const {page} = app, status = page.locator("#list-status");
+    await status.getByText("The page is stale").waitFor();
+    assert.equal(await page.locator("#rows .row").count(), 1);
+    broken = false;
+    await status.getByRole("button", {name: "Retry"}).tap();
+    await page.locator('.row[data-id="sess-done"]').waitFor();
+    assert.equal(await status.textContent(), "");
     app.assertNoErrors();
   });
 
