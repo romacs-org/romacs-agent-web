@@ -95,13 +95,12 @@ function questionNode(question, entry) {
 
 function renderActions(entry, submit) {
   const {request, actionsNode} = entry;
-  if (request.answering) {
+  if (request.answering || entry.busy) {
     actionsNode.replaceChildren(el("span", "ask-note", "Answering…"));
     return;
   }
   const nodes = requestChoices(request).map(choice => {
     const button = el("button", `choice ${choice.decision}`, choiceLabel(request, choice));
-    button.disabled = entry.busy;
     button.onclick = () => submit(entry, choice);
     return button;
   });
@@ -137,10 +136,12 @@ export function pendingView(root, onAnswer) {
     if (entry.busy || entry.request.answering) return;
     entry.busy = true;
     setDisabled(entry.node, true);
+    renderActions(entry, submit);
     const ok = await onAnswer(entry.sessionId, entry.request, choice, entry.answers);
     if (!ok && entries.get(entry.id) === entry && !entry.request.answering) {
       entry.busy = false;
       setDisabled(entry.node, false);
+      renderActions(entry, submit);
     }
   }
 

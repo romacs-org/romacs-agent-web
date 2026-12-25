@@ -44,9 +44,17 @@ function foldButton(row, kids, unfolded, fold) {
   return toggle;
 }
 
-function headingNode({heading, count}) {
-  const node = el("h3", "section");
-  node.append(heading, el("span", "held", count ? String(count) : ""));
+// What is done with is put away under its own heading.
+function headingNode({heading, count, finished}, settleFinished) {
+  const node = el("div", "section");
+  node.append(el("h3", null, heading), el("span", "held", count ? String(count) : ""));
+  if (finished) {
+    const button = el("button", "sweep", `Settle ${finished}`);
+    button.id = "settle-finished";
+    button.type = "button";
+    button.onclick = settleFinished;
+    node.append(button);
+  }
   return node;
 }
 
@@ -78,13 +86,11 @@ function rowNode({row, project, projectLabel, depth, kidCount, asking, unfolded,
   return swipeable(node, {label: on ? "Settle" : "Bring back", act: () => settle(row.id, on), hold: showActions});
 }
 
-function drawControls({needs, activeCount, finished, settledCount}, {query, settledView, ready}) {
+function drawControls({needs, activeCount, settledCount}, {query, settledView}) {
   $("list-label").textContent = query ? `${activeCount} match${activeCount === 1 ? "" : "es"}` : settledView ? "Settled" : "Inbox";
   $("needs").textContent = needs ? `${needs} need${needs === 1 ? "s" : ""} you` : "";
   $("settled").textContent = settledView ? "‹ Inbox" : `Settled ${settledCount}`;
   $("settled").hidden = !settledView && !settledCount;
-  $("settle-finished").textContent = `Settle ${finished.length}`;
-  $("settle-finished").hidden = !finished.length || !ready;
 }
 
 // Where you are needed: a tap shows one project alone, another all again.
@@ -153,7 +159,7 @@ function placeRows(root, previous, next) {
 // and each letter replaces them.
 const SEARCH_PAGE = 30;
 
-export function makeInbox(root, {visit, settle, rowActions, redraw, isPinned, isUnread}) {
+export function makeInbox(root, {visit, settle, settleFinished, rowActions, redraw, isPinned, isUnread}) {
   const folds = new Set();
   const isOpen = row => folds.has(row.id);
   function fold(id, expanded) {
@@ -193,7 +199,7 @@ export function makeInbox(root, {visit, settle, rowActions, redraw, isPinned, is
       const {id, row} = entry;
       const item = row ? {...entry, current: id === current, pinned: isPinned("session", id)} : entry;
       const old = visible.get(id);
-      next.set(id, reusable(old, item) ? old : {item, node: row ? rowNode(item, actions) : headingNode(item)});
+      next.set(id, reusable(old, item) ? old : {item, node: row ? rowNode(item, actions) : headingNode(item, settleFinished)});
     }
     if (next.size) placeRows(root, visible, next);
     else root.replaceChildren(el("p", "empty", emptyMessage(options, view.settledCount)));

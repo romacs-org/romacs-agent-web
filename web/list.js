@@ -191,11 +191,15 @@ export function buildListView(index, {
   const needs = held.get("Needs you") || 0;
 
   const items = [], selected = matched.slice(0, limit);
+  const finished = inbox ? selected.map(({row}) => row)
+    .filter(row => !index.live.get(row.id) && !isUnread(row) && isFinished(row, isPinned)) : [];
   let heading = null;
   if (inbox && matched.length && !needs) items.push({id: "# none", heading: "Nothing needs you", count: 0});
   for (const entry of selected) {
     const name = SECTIONS[entry.rank];
-    if (inbox && name !== heading) items.push({id: `# ${name}`, heading: name, count: held.get(name)});
+    if (inbox && name !== heading) {
+      items.push({id: `# ${name}`, heading: name, count: held.get(name), finished: entry.rank === DONE ? finished.length : 0});
+    }
     heading = name;
     flatten(entry.row, {index, folded, inbox, isOpen, isUnread, rank}, items);
   }
@@ -204,8 +208,7 @@ export function buildListView(index, {
     needs: projects.reduce((sum, {needs}) => sum + needs, 0),
     activeCount: matched.length,
     more: matched.length - selected.length,
-    finished: inbox ? selected.map(({row}) => row)
-      .filter(row => !index.live.get(row.id) && !isUnread(row) && isFinished(row, isPinned)) : [],
+    finished,
     settledCount: index.settledCount,
   };
 }

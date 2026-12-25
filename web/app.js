@@ -193,12 +193,12 @@ function errorBox(headline, detail, onRetry) {
   return box;
 }
 
-const inbox = makeInbox($("rows"), {visit, settle, rowActions, redraw: drawList, isPinned, isUnread});
+const inbox = makeInbox($("rows"), {visit, settle, settleFinished, rowActions, redraw: drawList, isPinned, isUnread});
 
 let finished = [];
 function paintList() {
   if (rows.size || list.status !== "loading") finishLaunch();
-  finished = inbox.render(index ??= indexRows(rows), {query, settledView, current: open?.id, ready: list.status === "ready"});
+  finished = inbox.render(index ??= indexRows(rows), {query, settledView, current: open?.id});
   if (rows.size) return;
   if (list.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", list.error, watch));
   if (list.status === "loading") $("rows").replaceChildren(el("p", "empty", "Loading sessions…"));
@@ -878,7 +878,6 @@ $("message").onkeydown = event => {
 $("new").onclick = () => newSession();
 $("next").onclick = visitNext;
 $("settled").onclick = toggleSettled;
-$("settle-finished").onclick = settleFinished;
 $("row-sheet-cancel").onclick = () => { $("row-sheet").close(); };
 $("title").onclick = () => openRename(open && (open.row || rows.get(open.id)));
 $("rename-title").oninput = () => { $("rename-go").disabled = !$("rename-title").value.trim(); };
@@ -905,4 +904,4 @@ initSearch({field: $("query"), list: $("rows"), paint: paintList,
   search(text) { query = text.trim(); drawList(); }});
 
 drawList();
-initCommands({rows, visit, inbox: toInbox, latest: toEnd});
+initCommands({rows, visit, isUnread, inbox: toInbox, latest: toEnd});

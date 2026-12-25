@@ -1,38 +1,45 @@
-import {projectOf, stateOf} from "./list.js";
-import {titleOf} from "./entry.js";
+import {needsYou, projectLabels, projectOf, stateOf} from "./list.js";
+import {titleOf, whyOf} from "./entry.js";
 import {el} from "./dom.js";
 
-export function initCommands({rows, visit, inbox, latest}) {
+export function initCommands({rows, visit, isUnread, inbox, latest}) {
   const dialog = document.getElementById("commands");
   const input = dialog.querySelector("input");
   const list = dialog.querySelector("ul");
   let all, choices, selected;
 
-  // Each with the text a search matches, made once per opening.
+  // Each with the text a search matches, made once per opening.  What has a
+  // button on the page (ONPAGE) comes once you type; before that, the
+  // sessions that need you.
   function commands() {
     const view = document.body.dataset.view;
     const items = [];
-    const add = (name, run, detail = "") =>
-      items.push({name, run, detail, text: (name + " " + detail).toLowerCase()});
+    const add = (name, run, {detail = "", also = "", needs = false, onPage = false} = {}) =>
+      items.push({name, run, detail, needs, onPage, text: `${name} ${detail} ${also}`.toLowerCase()});
+    const onPage = {onPage: true};
     const click = id => () => document.getElementById(id).click();
     if (view !== "draft") add("New session", click("new"));
     if (view !== "list") {
       const prefix = view === "draft" ? "draft-" : "";
-      add("Inbox", inbox);
-      add("Choose model", click(prefix + "model"));
-      add("Attach media", click(prefix + "attach"));
-      add("Focus composer", () => document.getElementById(prefix + "message").focus());
+      add("Inbox", inbox, onPage);
+      add("Choose model", click(prefix + "model"), onPage);
+      add("Attach media", click(prefix + "attach"), onPage);
+      add("Focus composer", () => document.getElementById(prefix + "message").focus(), onPage);
     }
-    if (view === "draft") add("Choose project", click("draft-project"));
+    if (view === "draft") add("Choose project", click("draft-project"), onPage);
     if (view === "thread") {
       add("Rename session", click("title"));
       add("Jump to latest", latest);
-      if (!document.getElementById("next").hidden) add("Next that needs you", click("next"));
+      if (!document.getElementById("next").hidden) add("Next that needs you", click("next"), onPage);
       const narrow = document.getElementById("narrow");
-      if (!narrow.hidden) add(narrow.ariaPressed === "true" ? "Widen" : "Narrow to messages between agents", click("narrow"));
+      if (!narrow.hidden) add(narrow.ariaPressed === "true" ? "Widen" : "Narrow to messages between agents", click("narrow"), onPage);
     }
-    for (const row of [...rows.values()].sort((a, b) => b.last_time - a.last_time)) {
-      add(titleOf(row), () => visit(row.id), projectOf(row) + " · " + stateOf(row)[0]);
+    const all = [...rows.values()], labels = projectLabels(all), waiting = new Set(needsYou(all, isUnread));
+    const recent = all.filter(row => !waiting.has(row)).sort((a, b) => b.last_time - a.last_time);
+    for (const row of [...waiting, ...recent]) {
+      const project = projectOf(row), needs = waiting.has(row), state = stateOf(row)[0];
+      const why = needs && whyOf(row, {unread: isUnread(row)}) || state.toLowerCase();
+      add(titleOf(row), () => visit(row.id), {needs, detail: `${labels.get(project)} · ${why}`, also: `${project} · ${state}`});
     }
     return items;
   }
@@ -56,17 +63,17 @@ export function initCommands({rows, visit, inbox, latest}) {
 
   function render() {
     const words = input.value.toLowerCase().trim().split(/\s+/);
-    const found = all.filter(({text}) => words.every(word => text.includes(word)));
+    const found = all.filter(({text, onPage}) => words[0] ? words.every(word => text.includes(word)) : !onPage);
     choices = found.slice(0, 60);
     dialog.querySelector(".of").textContent = `${found.length}/${all.length}`;
     input.setAttribute("aria-expanded", String(choices.length > 0));
     input.removeAttribute("aria-activedescendant");
-    list.replaceChildren(...choices.map(({name, detail}, index) => {
+    list.replaceChildren(...choices.map(({name, detail, needs}, index) => {
       const option = document.createElement("li");
       option.role = "option";
       option.id = "command-" + index;
       option.append(el("span", "", name));
-      if (detail) option.append(el("small", "", detail));
+      if (detail) option.append(el("small", needs ? "needs" : "", detail));
       option.onclick = () => run(index);
       return option;
     }));

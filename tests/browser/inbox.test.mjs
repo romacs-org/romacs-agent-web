@@ -218,6 +218,20 @@ describe("the inbox", () => {
     assertNoErrors();
   });
 
+  it("offers in M-x first the sessions that need you, and all commands once you type", async t => {
+    const {page, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT});
+    await entry(page, "talk").locator(".row-body").click();
+    await page.locator("#events .message").first().waitFor();
+    await page.click("#thread .mx");
+    const names = await page.locator("#completions li > span").allTextContents();
+    assert.ok(!names.includes("Choose model"), "it has a button on the page");
+    assert.equal(names[names.indexOf("Jump to latest") + 1], "Deploy the site");
+    assert.match(await page.locator("#completions .needs").first().textContent(), / · approve$/);
+    await page.fill("#command-query", "choose mod");
+    assert.deepEqual(await page.locator("#completions li > span").allTextContents(), ["Choose model"]);
+    assertNoErrors();
+  });
+
   it("keeps the prompt still while M-x narrows", async t => {
     const {page, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT});
     await page.click("#list .mx");

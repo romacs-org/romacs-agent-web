@@ -72,7 +72,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; touch-action:
 button:disabled { opacity: 0.45; cursor: default; }
 textarea, input { caret-color: var(--cursor); }
 ::placeholder { color: var(--shadow); opacity: 1; }
-:focus-visible { outline: 1px solid var(--cursor); outline-offset: 1px; }
+:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 ::selection { background: #7030af; color: #fff; }
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 3px; }

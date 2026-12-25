@@ -37,7 +37,7 @@ export function aboutOf(row, asking = 0) {
   if (asking) return statusOf(row, asking);
   if (row.key === "approval") return row.activity === "ExitPlanMode" ? "Presents its plan" : `Wants to run ${activityOf(row) || "a tool"}`;
   if (row.key === "question") return reply || "Waits for your answer";
-  if (kindOf(row) === "failed") return reply || statusOf(row);
+  if (row.key === "failed") return reply || statusOf(row);
   const objective = plain(row.objective), after = objective === titleOf(row) ? "" : objective;
   return (OVER.has(row.key) && reply) || after || reply
     || [row.harness || row.provider, row.model].filter(Boolean).join(" · ") || stateOf(row)[0];

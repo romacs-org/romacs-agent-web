@@ -134,7 +134,7 @@ describe("romacs-agent-web browser smoke tests", () => {
       const titles = await page.locator("#rows .row-title").allTextContents();
       assert.deepEqual(titles, ["Audit routing", "Verify fixtures", "Release checklist"]);
       assert.equal(await page.locator("#settled").textContent(), "Settled 1");
-      assert.match((await page.locator("#rows .section").allTextContents()).join(" "), /^Needs you1 Done1$/);
+      assert.match((await page.locator("#rows .section").allTextContents()).join(" "), /^Needs you1 Done1Settle 1$/);
       assert.match(await page.locator('.row[data-id="sess-claude"] .row-state').textContent(), /^1 thread needs you/);
 
       // A worker shows folded only while it asks; the toggle unfolds and refolds the others.

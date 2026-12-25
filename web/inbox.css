@@ -22,16 +22,20 @@
 
 #rows { flex: 1; padding: 0.25rem 0.375rem 1rem; }
 .section {
-  display: flex; justify-content: space-between; align-items: baseline;
-  padding: 1.125rem 0.625rem 0.25rem; font-size: 0.875rem; font-weight: 700; color: var(--accent);
+  display: flex; align-items: center; gap: 1.5ch; min-height: 2.75rem;
+  padding: 0.75rem 0.625rem 0; font-size: 0.875rem; color: var(--accent);
 }
-.section .held { font-weight: 400; font-size: var(--small); color: var(--shadow); }
+.section .held { flex: 1; text-align: right; font-size: var(--small); color: var(--shadow); font-variant-numeric: tabular-nums; }
+.section:has(.sweep) .held { text-align: left; }
+.sweep { position: relative; height: 1.875rem; padding: 0 0.625rem; border: 1px solid var(--rule); border-radius: var(--r); color: var(--note); font-size: var(--small); }
+.sweep::after { content: ""; position: absolute; inset: -0.4375rem 0; }
+.sweep:hover { border-color: var(--card-edge); background: var(--card); color: var(--ink); }
 
 /* Where you are needed */
-.project-bar { flex: none; display: flex; gap: 0.375rem; padding: 0.5rem 0.75rem; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--rule); }
+.project-bar { flex: none; display: flex; gap: 0.3125rem; padding: 0.5rem 1.25rem 0.5rem 0.75rem; mask-image: linear-gradient(to left, transparent, #000 1.25rem); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--rule); }
 .project-bar::-webkit-scrollbar { display: none; }
 .project {
-  flex: none; display: inline-flex; align-items: center; gap: 1ch; height: 2.25rem; padding: 0 0.75rem;
+  flex: none; display: inline-flex; align-items: center; gap: 1ch; height: 2.25rem; padding: 0 0.5625rem;
   white-space: nowrap; font-size: 0.875rem;
   color: var(--hue, var(--note)); border: 1px solid var(--rule); border-radius: var(--r);
 }
@@ -66,7 +70,7 @@
 .row.context { opacity: 0.6; }
 
 /* What needs you is lit: a card with an edge in the colour of its reason. */
-.row[data-needs] { --why: var(--accent); background: var(--card); box-shadow: inset 3px 0 var(--why); }
+.row[data-needs] { --why: var(--accent); --shadow: var(--note); background: var(--card); box-shadow: inset 3px 0 var(--why); }
 .row[data-needs="you"] { --why: var(--needs); background: var(--card-needs); }
 .row[data-needs="failed"] { --why: var(--failed); background: var(--card-failed); }
 .row[data-needs] :is(.row-project, .row-why, .row-title) { font-weight: 700; }
@@ -78,7 +82,7 @@
 @media (hover: hover) { .row:hover { border-color: var(--card-edge); } }
 .row[aria-current] { border-color: var(--card-selected-edge); }
 .row[aria-current]:not([data-needs="you"], [data-needs="failed"]) { background: var(--card-selected); }
-.row:has(.row-body:focus-visible) { border-color: var(--cursor); }
+.row:has(.row-body:focus-visible) { border-color: var(--accent); }
 .row.pressing { background: var(--card-selected); transition: background 0.45s; }
 
 /* Its workers: at the end of the last line, in a cell of its own. */

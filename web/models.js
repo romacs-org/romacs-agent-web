@@ -18,10 +18,10 @@ function find(provider, model) {
   return {entry, model: entry && entry.models.find(each => each.id === model)};
 }
 
-// How a model reads: its label ("Opus 5.5"), else its id, else "Default".
+// How a model reads: its label ("Opus 5.5"), else its id, else that it is the default.
 export function modelLabel(provider, model) {
   const found = find(provider, model).model;
-  return found ? found.label : model || "Default";
+  return found ? found.label : model || "Default model";
 }
 
 function option(value, text, selected) {
