@@ -20,7 +20,7 @@ export async function uploadMedia(file, {signal} = {}) {
   return {path: payload.path, url: payload.url || assetUrl(payload.path)};
 }
 
-export function openLightbox(url, caption) {
+function openLightbox(url, caption) {
   const box = document.getElementById("lightbox");
   if (!box || !url) return;
   const img = document.getElementById("lightbox-img");

@@ -13,8 +13,8 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
   function commands() {
     const view = document.body.dataset.view;
     const items = [];
-    const add = (name, run, {project = "", why = "", also = "", needs = null, onPage = false} = {}) =>
-      items.push({name, run, project, why, needs, onPage, text: `${name} ${project} ${why} ${also}`.toLowerCase()});
+    const add = (name, act, {project = "", why = "", also = "", needs = null, onPage = false} = {}) =>
+      items.push({name, run: act, project, why, needs, onPage, text: `${name} ${project} ${why} ${also}`.toLowerCase()});
     const onPage = {onPage: true};
     const click = id => () => document.getElementById(id)?.click();   // it may have left since
     if (view !== "draft") add("New session", click("new"), {onPage: document.getElementById("new").checkVisibility()});
@@ -39,8 +39,8 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
       const narrow = document.getElementById("narrow");
       if (!narrow.hidden) add(narrow.ariaPressed === "true" ? "Widen" : "Messages between agents", click("narrow"), {onPage: narrow.checkVisibility()});
     }
-    const all = [...rows.values()], labels = projectLabels(all), waiting = new Set(needsYou(all, isUnread));
-    const recent = all.filter(row => !waiting.has(row)).sort((a, b) => b.last_time - a.last_time);
+    const sessions = [...rows.values()], labels = projectLabels(sessions), waiting = new Set(needsYou(sessions, isUnread));
+    const recent = sessions.filter(row => !waiting.has(row)).sort((a, b) => b.last_time - a.last_time);
     const paths = new Map();   // thousands of sessions share far fewer directories
     const here = view === "thread" && current();
     for (const row of [...waiting, ...recent]) {

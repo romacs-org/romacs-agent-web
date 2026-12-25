@@ -22,7 +22,8 @@ function store(key, value) {
     return true;
   } catch {
     // Do not let an older stored draft come back after a refresh.
-    try { globalThis.localStorage.removeItem(key); } catch {}
+    try { globalThis.localStorage.removeItem(key); }
+    catch { /* Storage takes nothing at all. */ }
     return false;
   }
 }

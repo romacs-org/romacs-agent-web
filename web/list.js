@@ -1,7 +1,7 @@
 // The inbox as pure data: each session's state, the sections it sorts into,
 // search, project labels, and what "Settle finished" takes.
 
-export const STATES = {
+const STATES = {
   approval: ["Needs approval", "you"], question: ["Asks you", "you"], failed: ["Failed", "failed"],
   working: ["Working", "working"], waiting: ["Waiting on its workers", "working"], queued: ["Waiting on its queued messages", "working"],
   limited: ["At its usage limit", "limited"], watching: ["Waiting on job", "working"],
@@ -14,11 +14,11 @@ const LIVE = new Set(["you", "working", "limited"]);
 export const stateOf = row => STATES[row.key] || [row.state || "Idle", "idle"];
 export const kindOf = row => stateOf(row)[1];
 export const isSettled = row => row.key === "settled";
-export const isRoot = row => !row.parent;
+const isRoot = row => !row.parent;
 export const isLive = row => LIVE.has(kindOf(row));
 export const projectOf = row => (row.cwd || "~").replace(/\/+$/, "").replace(/^\/home\/[^/]+/, "~") || "/";
 const asks = row => kindOf(row) === "you";
-export const isFinished = (row, isPinned) => !isLive(row) && kindOf(row) !== "failed" && !isSettled(row) && !isPinned("session", row.id);
+const isFinished = (row, isPinned) => !isLive(row) && kindOf(row) !== "failed" && !isSettled(row) && !isPinned("session", row.id);
 
 // A worktree's directory is its project's: one kept inside it
 // (~/web/app/.claude/worktrees/x), or beside others (~/Worktrees/app/x).
@@ -188,14 +188,13 @@ export function buildListView(index, {
   const project = projects.some(({name}) => name === only) ? only : null;
   const matched = project ? found.filter(({row}) => label(row) === project) : found;
   const held = new Map();
-  for (const {rank} of matched) held.set(SECTIONS[rank], (held.get(SECTIONS[rank]) || 0) + 1);
-  const needs = held.get("Needs you") || 0;
+  for (const entry of matched) held.set(SECTIONS[entry.rank], (held.get(SECTIONS[entry.rank]) || 0) + 1);
 
   const items = [], selected = matched.slice(0, limit);
   const finished = inbox ? selected.map(({row}) => row)
     .filter(row => !index.live.get(row.id) && !isUnread(row) && isFinished(row, isPinned)) : [];
   let heading = null;
-  if (inbox && matched.length && !needs) items.push({id: "# none", heading: "Nothing needs you", count: 0});
+  if (inbox && matched.length && !held.has("Needs you")) items.push({id: "# none", heading: "Nothing needs you", count: 0});
   for (const entry of selected) {
     const name = SECTIONS[entry.rank];
     if (inbox && name !== heading) {

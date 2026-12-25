@@ -11,7 +11,7 @@ export async function loadProviders(client) {
   return catalog;
 }
 
-export const providerNames = () => catalog.map(provider => provider.name);
+const providerNames = () => catalog.map(provider => provider.name);
 
 function find(provider, model) {
   const entry = catalog.find(each => each.name === provider);

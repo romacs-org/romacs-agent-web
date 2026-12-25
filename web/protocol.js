@@ -19,7 +19,7 @@ function clientInstance() {
 
 const instance = clientInstance();
 
-export class RpcError extends Error {
+class RpcError extends Error {
   constructor(error) {
     super(error.message || "request failed");
     this.code = error.code;
@@ -118,7 +118,7 @@ export function connect({onWelcome, onNotify, onState}) {
     if (socket.readyState === WebSocket.CLOSED) return reopen();
     if (socket.readyState !== WebSocket.OPEN) return;
     const asked = socket;
-    const err = await request("agents/ping", {}, 20000).catch(err => err);
+    const err = await request("agents/ping", {}, 20000).catch(failure => failure);
     if (err?.kind === "timeout" && asked === socket) drop();
   }
 

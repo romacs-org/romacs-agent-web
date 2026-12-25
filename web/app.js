@@ -658,16 +658,16 @@ async function submit(mode = "now") {
   }
   invalidate();
   const key = JSON.stringify([text, paths]);
-  const draft = open.draft && open.draft.key === key ? open.draft : (open.draft = {key, id: uuid()});
-  draft.sending = true;
+  const attempt = open.draft && open.draft.key === key ? open.draft : (open.draft = {key, id: uuid()});
+  attempt.sending = true;
   $("send").disabled = true;
   try {
-    const params = {id: open.id, mode, draftId: draft.id, ...messageParts(text, paths)};
+    const params = {id: open.id, mode, draftId: attempt.id, ...messageParts(text, paths)};
     const skills = retainedSkills(selectedSkills, text);
     if (canComplete && composerRow?.harness !== "codex" && skills.length) {
       const session = open;
       await prepareSkills(session, skills);
-      if (open !== session || open.draft !== draft) return;
+      if (open !== session || open.draft !== attempt) return;
     }
     const result = await client.command("agents/send", params);
     if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
@@ -677,21 +677,21 @@ async function submit(mode = "now") {
         $("message").value = "";
         selectedSkills = [];
       }
-      if (open.draft !== draft) return;
+      if (open.draft !== attempt) return;
       tray.removeSent(paths);
       open.draft = null;
       toEnd();
     } else {
-      if (open?.draft !== draft) return;
+      if (open?.draft !== attempt) return;
       notice("Romacs could not confirm the message. Send again: it goes only once.");
     }
   } catch (err) {
-    if (open?.draft !== draft) return;
+    if (open?.draft !== attempt) return;
     notice(err.kind === "not-live" ? "This session isn't running in Romacs." : err.kind === "draft-conflict"
       ? "That draft changed: send again." : `Not sent: ${err.message}`);
     if (err.kind === "draft-conflict") open.draft = null;
   } finally {
-    draft.sending = false;
+    attempt.sending = false;
     drawComposer();
   }
 }

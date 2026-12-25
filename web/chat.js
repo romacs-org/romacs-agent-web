@@ -512,10 +512,10 @@ function toggleDetails(entry, call) {
   const details = el("div", "details");
   for (const key of ["input", "output"]) {
     if (call[key] == null || call[key] === "") continue;
-    const label = el("div", "label", key);
+    const heading = el("div", "label", key);
     const pre = el("pre", null, json(call[key]));
-    label.append(copyButton("tool " + key, () => pre.textContent));
-    details.append(label, pre);
+    heading.append(copyButton("tool " + key, () => pre.textContent));
+    details.append(heading, pre);
   }
   entry.insertBefore(details, entry.querySelector(":scope > .under"));
 }

@@ -369,7 +369,8 @@ function matchLink(str, start) {
     while (i < str.length && str[i] !== ")") i++;
     if (str[i] !== ")") return null;
   } else {
-    let parens = 1, urlStart = i;
+    const urlStart = i;
+    let parens = 1;
     while (i < str.length && parens > 0) {
       if (str[i] === "\\" && i + 1 < str.length) i += 2;
       else { parens += str[i] === "(" ? 1 : str[i] === ")" ? -1 : 0; i++; }
