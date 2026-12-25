@@ -38,6 +38,16 @@ describe("the inbox", () => {
     });
   }
 
+  it("names each session's model beside its project", async t => {
+    const {page, relay, assertNoErrors} = await open(t);
+    const model = id => entry(page, id).locator(".row-model").textContent();
+    await entry(page, "talk").locator(".row-model", {hasText: "Sonnet 4"}).waitFor();
+    assert.equal(await model("untitled"), "", "one whose model is not known says nothing of it");
+    relay.pushRowChange("talk", {model: "a-new-one"});
+    await entry(page, "talk").locator(".row-model", {hasText: "a-new-one"}).waitFor();
+    assertNoErrors();
+  });
+
   it("moves nothing in an entry when its tool changes", async t => {
     const {page, relay, assertNoErrors} = await open(t);
     const places = () => entry(page, "working").evaluate(row => [".row-title", ".row-time", ".row-state"]

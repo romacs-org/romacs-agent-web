@@ -12,7 +12,7 @@ test("an entry over shows its last words, one under way what it is after", () =>
 });
 
 test("an entry always has something to say, and never its title twice", () => {
-  assert.equal(aboutOf(row({objective: "Fix parser"})), "claude · opus-4");
+  assert.equal(aboutOf(row({objective: "Fix parser"})), "Completed");
   assert.equal(aboutOf({id: "x", key: "history"}), "History");
 });
 

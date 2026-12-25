@@ -3,7 +3,6 @@
 
 import {stateOf, kindOf} from "./list.js";
 import {rowsName} from "./rows.js";
-import {modelLabel} from "./models.js";
 
 const OVER = new Set(["completed", "settled", "idle", "ended", "detached", "history"]);
 
@@ -32,7 +31,7 @@ export const statusOf = (row, asking = 0) =>
   asking ? `${plural(asking, "thread needs", "threads need")} you · ${ownState(row)}` : ownState(row);
 
 // Over or stopped to ask, what it last said; under way, what it is after;
-// else what it runs on.  Why it needs you stands beside its project.
+// else its state.  Why it needs you stands on its first line.
 export function aboutOf(row, asking = 0) {
   const reply = plain(row.reply);
   if (asking) return statusOf(row, asking);
@@ -40,8 +39,7 @@ export function aboutOf(row, asking = 0) {
   if (row.key === "question") return reply || "Waits for your answer";
   if (row.key === "failed") return reply || statusOf(row);
   const objective = plain(row.objective), after = objective === titleOf(row) ? "" : objective;
-  return (OVER.has(row.key) && reply) || after || reply
-    || [row.harness || row.provider, row.model && modelLabel(row.provider, row.model)].filter(Boolean).join(" · ") || stateOf(row)[0];
+  return (OVER.has(row.key) && reply) || after || reply || stateOf(row)[0];
 }
 
 // Why it needs you, or what goes on now: a word or two, or nothing.

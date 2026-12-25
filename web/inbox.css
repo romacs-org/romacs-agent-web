@@ -42,8 +42,8 @@
 .project[aria-pressed="true"] { background: var(--card-selected); border-color: var(--hue, var(--card-selected-edge)); font-weight: 700; }
 .needs { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* One shape for every entry: where it belongs, why it needs you and since
-   when; what it is; what it says.  Three lines whatever they hold. */
+/* One shape for every entry: where it belongs, its model, why it needs you and
+   since when; what it is; what it says.  Three lines whatever they hold. */
 .swipe { position: relative; margin-top: 0.25rem; border-radius: var(--r); overflow: hidden; }
 .row {
   position: relative;
@@ -56,7 +56,9 @@
 .row-body { flex: 1; min-width: 0; text-align: left; outline: 0; }
 .row-body > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-body > .row-top { display: flex; align-items: baseline; gap: 1.5ch; height: 1.25rem; line-height: 1.25rem; font-size: var(--small); }
-.row-project { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hue); }
+.row-project, .row-model { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row-project { color: var(--hue); }
+.row-model { margin-right: auto; color: var(--quiet); }
 .row-why { flex: none; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; color: var(--shadow); }
 .row-time { flex: none; min-width: 4ch; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
 .row-body > .row-title { height: 1.625rem; line-height: 1.625rem; color: var(--note); }

@@ -1,5 +1,6 @@
 // The inbox: draws what list.js sorted.  Every entry has one shape: where
-// it belongs, why it needs you and since when; what it is; what it says.
+// it belongs, its model, why it needs you and since when; what it is; what
+// it says.
 
 import {$, el} from "./dom.js";
 import {PAGE, kindOf, isSettled, buildListView} from "./list.js";
@@ -60,7 +61,7 @@ function headingNode({heading, count, finished}, settleFinished) {
   return node;
 }
 
-function rowNode({row, project, projectLabel, depth, kidCount, asking, unfolded, context, current, pinned, unread},
+function rowNode({row, project, projectLabel, model, depth, kidCount, asking, unfolded, context, current, pinned, unread},
                  {visit, settle, rowActions, fold}) {
   const node = el("div", depth ? "row child" : "row");
   const kind = asking ? "you" : kindOf(row), title = titleOf(row), status = statusOf(row, asking);
@@ -70,12 +71,12 @@ function rowNode({row, project, projectLabel, depth, kidCount, asking, unfolded,
   if (unread) node.classList.add("unread");
   if (kind === "you" || kind === "failed" || unread) node.dataset.needs = kind === "you" || kind === "failed" ? kind : "reply";
   if (context) node.classList.add("context");
-  node.title = `${title} · ${project} · ${status}`;
+  node.title = [title, project, model, status].filter(Boolean).join(" · ");
 
   const body = el("button", "row-body"), top = el("span", "row-top"), where = el("span", "row-project", projectLabel);
   where.dataset.hue = hueOf(projectLabel);
   if (pinned) top.append(el("span", "pin", "📌"));
-  top.append(where, el("span", "row-why", whyOf(row, {asking, unread})), el("span", "row-time", timeOf(row)));
+  top.append(where, el("span", "row-model", model), el("span", "row-why", whyOf(row, {asking, unread})), el("span", "row-time", timeOf(row)));
   body.append(top, el("span", "row-title", title), el("span", "row-state", aboutOf(row, asking)));
 
   node.append(dot(row, kind), body);
@@ -201,7 +202,7 @@ export function makeInbox(root, {visit, settle, settleFinished, rowActions, redr
     const next = new Map();
     for (const entry of view.items) {
       const {id, row} = entry;
-      const item = row ? {...entry, current: id === current, pinned: isPinned("session", id), model: modelLabel(row.provider, row.model)} : entry;
+      const item = row ? {...entry, current: id === current, pinned: isPinned("session", id), model: row.model ? modelLabel(row.provider, row.model) : ""} : entry;
       const old = visible.get(id);
       next.set(id, reusable(old, item) ? old : {item, node: row ? rowNode(item, actions) : headingNode(item, settleFinished)});
     }
