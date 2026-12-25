@@ -11,7 +11,7 @@ export function copyButton(what, read) {
     event.stopPropagation();
     try {
       await navigator.clipboard.writeText(read());
-      notice("Copied", 1400);
+      notice("Copied", {lasts: 1400});
     } catch {
       notice("Copy unavailable. Select the text and use Copy.");
     }

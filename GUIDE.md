@@ -104,7 +104,9 @@ A reply is unread when a turn ended that neither Romacs nor this browser has
 shown, and the session is no longer at work. Opening it reads it.
 Hold an entry, or right-click it, to mark it, pin it or rename it. Swipe it
 left to settle it. **Settle** beside **Done** settles
-what is finished and read.
+what is finished and read. In a session, the tick above the message settles
+it and returns to the inbox. **Undo** is offered for a moment, and a settled
+session has a button there to bring it back.
 
 In a session, the button with two arrows counts the messages between agents in the turns
 loaded. Tap it to narrow the transcript to them, and tap a name to open that

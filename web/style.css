@@ -306,6 +306,8 @@ body:not([data-view="draft"]) #draft { display: none; }
 /* Said once it takes a while: most connections are there in a moment. */
 #connection { border-color: var(--card-edge); background: var(--card); color: var(--note); animation: appear 0.2s ease 1s backwards; }
 #notice:empty, #connection:empty { display: none; }
+#notice:has(.link) { display: flex; align-items: center; gap: 2ch; padding-block: 0; }
+#notice .link { flex: none; min-height: 2.75rem; color: var(--link); }
 body[data-view]:not([data-view="list"]) :is(#notice, #connection) { bottom: auto; top: calc(var(--head) + env(safe-area-inset-top) + 0.5rem); }
 
 /* The header's words stand over the column they are about. */

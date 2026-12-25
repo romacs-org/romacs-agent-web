@@ -116,6 +116,47 @@ describe("romacs-agent-web browser smoke tests", () => {
     app.assertNoErrors();
   });
 
+  it("settles the open session, leaves it, and can undo that", async t => {
+    const app = await harness.openApp({viewport: MOBILE_VIEWPORT, hasTouch: true});
+    t.after(app.close);
+    const {page, relay} = app, settle = page.locator("#settle");
+    const inInbox = page.locator('.row[data-id="sess-done"]');
+    await inInbox.locator(".row-body").tap();
+    await page.locator("#events .entry").first().waitFor();
+    assert.equal(await settle.getAttribute("aria-label"), "Settle and close");
+    await settle.tap();
+    await page.waitForSelector('body[data-view="list"]');
+    await inInbox.waitFor({state: "detached"});
+    assert.deepEqual(relay.calls("agents/settle").map(({params}) => [params.id, params.on]), [["sess-done", true]]);
+    await page.locator("#notice").getByRole("button", {name: "Undo"}).tap();
+    await inInbox.waitFor();
+    assert.equal(await page.textContent("#notice"), "");
+    // Open and settled, it is brought back in place.
+    relay.pushRowChange("sess-done", {key: "settled"});
+    await page.tap("#settled");
+    await inInbox.locator(".row-body").tap();
+    await page.waitForFunction(() => document.getElementById("settle").title === "Bring back");
+    await settle.tap();
+    await page.waitForFunction(() => document.getElementById("settle").title === "Settle and close");
+    assert.equal(await page.getAttribute("body", "data-view"), "thread");
+    app.assertNoErrors();
+  });
+
+  it("offers no tick beside a request, nor for a thread of another session", async t => {
+    const app = await harness.openApp();
+    t.after(app.close);
+    const {page, relay} = app;
+    await page.click('.row[data-id="sess-done"] .row-body');
+    await page.locator("#settle").waitFor();
+    relay.pushRowChange("sess-done", {key: "approval"});
+    await page.locator("#settle").waitFor({state: "hidden"});
+    relay.pushRowChange("sess-done", {key: "completed"});
+    await page.locator("#settle").waitFor();
+    relay.pushRowChange("sess-done", {parent: "sess-claude"});
+    await page.locator("#settle").waitFor({state: "hidden"});
+    app.assertNoErrors();
+  });
+
   it("shows session details on a narrow board without opening the thread on release", async t => {
     const app = await harness.openApp({viewport: {width: 320, height: 568}, hasTouch: true});
     t.after(app.close);

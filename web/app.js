@@ -16,7 +16,7 @@ import {pasteText} from "./clipboard.js";
 
 import {makeFeed} from "./feed.js";
 import {connect, uuid} from "./protocol.js";
-import {stateOf, isSettled, needsYou, projectLabels, projectOf} from "./list.js";
+import {stateOf, kindOf, isSettled, needsYou, projectLabels, projectOf} from "./list.js";
 import {hueOf} from "./hues.js";
 import {Chat} from "./chat.js";
 import {buildAnswerPayload, pendingView} from "./pending.js";
@@ -42,6 +42,8 @@ function visitNamed(id, title) {
   if (named.length === 1) visit(named[0].id);
   else notice(named.length ? `${named.length} sessions are called ${title}.` : `${title} is not in Romacs' list.`);
 }
+
+const openRow = () => open && (open.row || rows.get(open.id));
 
 let outstanding = 0;
 const renderActivity = activityPanel($("activity"), {
@@ -192,16 +194,41 @@ function toggleSettled() {
 }
 
 /* Settling: hiding a thread in Settled until brought back, as the Romacs board's
-   key does.  The list's own update then moves it. */
+   key does.  The list's own update then moves it.  Whether it was done. */
 async function settle(id, on) {
+  const atWork = feed.index().live.get(id);
   try {
     const result = await client.command("agents/settle", {id, on});
-    if (result.state !== "applied") { notice("That session is gone."); drawList(); }
+    if (result.state === "applied") {
+      if (on) notice(atWork ? "Settled. Its threads go on, and report once you bring it back." : "Settled.",
+        {action: ["Undo", () => settle(id, false)]});
+      return true;
+    }
+    notice("That session is gone.");
   } catch (err) {
     notice(err.kind === "unknown-method" ? "This Romacs can't settle from here yet (no agents/settle)."
       : `Not ${on ? "settled" : "brought back"}: ${err.message}`);
-    drawList();
   }
+  drawList();
+  return false;
+}
+
+// The open one, which is then left, as Romacs' chat does.
+async function settleOpen() {
+  const row = openRow(), on = !isSettled(row);
+  $("settle").disabled = true;
+  const done = await settle(row.id, on);
+  $("settle").disabled = false;
+  if (done && on && open?.id === row.id) toInbox();
+}
+
+// Beside a request a tick would read as the answer.
+function drawSettle(row) {
+  const on = !row || !isSettled(row), button = $("settle");
+  button.hidden = !row || !!row.parent || kindOf(row) === "you";
+  button.title = on ? "Settle and close" : "Bring back";
+  button.setAttribute("aria-label", button.title);
+  button.querySelector("use").setAttribute("href", on ? "#i-check" : "#i-undo");
 }
 
 // Holding a row (or right-clicking it): its actions.
@@ -391,12 +418,12 @@ const placeOf = row => feed.labels().get(projectOf(row)) ?? projectLabels([row])
 
 // Another session's project can change how this one's is named.
 function drawPlace() {
-  const row = open && (open.row || rows.get(open.id)), shown = $("meta").querySelector(".place");
+  const row = openRow(), shown = $("meta").querySelector(".place");
   if (row && shown && shown.textContent !== placeOf(row)) drawMeta();
 }
 
 function drawMeta() {
-  const row = open && (open.row || rows.get(open.id));
+  const row = openRow();
   $("title").textContent = row ? titleOf(row) : "";
   const meta = [];
   if (row) {
@@ -447,12 +474,13 @@ function markOpenRead() {
 
 let composerRow;
 function drawHeader() {
-  const row = open.row || rows.get(open.id);
+  const row = openRow();
   if (["cwd", "harness", "provider", "model", "effort"].some(key => row?.[key] !== composerRow?.[key])) {
     invalidate();
   }
   composerRow = row;
   drawMeta();
+  drawSettle(row);
   drawComposer();
   renderActivity(open, rows);
 }
@@ -646,7 +674,7 @@ async function interrupt() {
 const providerOf = row => row.provider || row.harness || "";
 
 function drawModel() {
-  const row = open && (open.row || rows.get(open.id));
+  const row = openRow();
   const chip = $("model");
   chip.hidden = !row;
   $("ended").hidden = row?.key !== "ended";
@@ -660,7 +688,7 @@ function drawModel() {
 }
 
 function chooseModel() {
-  const row = open && (open.row || rows.get(open.id));
+  const row = openRow();
   if (!row) return;
   const provider = providerOf(row);
   $("switch-provider").textContent = row.harness && row.harness !== provider ? `${provider} (${row.harness})` : provider;
@@ -849,8 +877,9 @@ $("message").onkeydown = event => {
 $("new").onclick = () => newSession();
 $("next").onclick = visitNext;
 $("settled").onclick = toggleSettled;
+$("settle").onclick = settleOpen;
 $("row-sheet-cancel").onclick = () => { $("row-sheet").close(); };
-$("title").onclick = () => openRename(open && (open.row || rows.get(open.id)));
+$("title").onclick = () => openRename(openRow());
 $("rename-title").oninput = () => { $("rename-go").disabled = !$("rename-title").value.trim(); };
 $("rename-form").onsubmit = saveRename;
 $("rename-cancel").onclick = () => { $("rename").close(); renaming = null; };
@@ -865,7 +894,7 @@ $("model").onclick = chooseModel;
 $("switch-form").onsubmit = switchModel;
 $("switch-cancel").onclick = () => { $("switch").close(); };
 function startHere() {
-  const row = open && (open.row || rows.get(open.id));
+  const row = openRow();
   newSession(row && {cwd: row.cwd, provider: row.provider, model: row.model, effort: row.effort});
 }
 $("start-here").onclick = startHere;

@@ -246,7 +246,7 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 .chip { display: inline-flex; align-items: center; gap: 1ch; min-width: 0; padding: 0 0.625rem 0 0; white-space: nowrap; }
 .chip .name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
 .chip .caret { font-size: 0.75rem; }
-@media (max-width: 359px) { .chip .provider, .chip:not(:has(.provider)) .effort { display: none; } .hud-tool { min-width: 2.5rem; } }
+@media (max-width: 359px) { .chip :is(.provider, .effort) { display: none; } .hud-tool { min-width: 2.5rem; } }
 #composer:has(.attach-chip) textarea { max-height: 15dvh; }
 .composer-stack { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-wrap: anywhere; }
 #pending, #queue { flex: none; }
