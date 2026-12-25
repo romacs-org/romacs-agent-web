@@ -159,7 +159,10 @@ function renderActions(entry, submit) {
 function mountEntry(request, submit) {
   const node = el("div", "ask");
   node.dataset.kind = request.kind;
-  node.append(el("div", "ask-head", pendingHeadline(request)));
+  const [mark, ...words] = pendingHeadline(request).split(" ");
+  const head = el("div", "ask-head");
+  head.append(el("span", "ask-mark", `${mark} `), el("span", null, words.join(" ")));
+  node.append(head);
   if (request.tool?.reason) node.append(el("div", "ask-reason", request.tool.reason));
   if (request.plan) node.append(el("pre", "ask-plan", formatPlan(request.plan)));
   const actionsNode = el("div", "choices");

@@ -196,7 +196,7 @@ body:not([data-view="draft"]) #draft { display: none; }
   #meta:has(.pending-count) .detail { display: none; }
 }
 @media (max-width: 359px) {
-  #meta .detail, #thread:has(#narrow:not([hidden])) #meta .dot[data-kind="done"] + span { display: none; }
+  #meta .detail, #narrow { display: none; }   /* the button is in M-x, too */
   #meta .place { max-width: 12.25ch; }
 }
 

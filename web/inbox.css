@@ -57,7 +57,7 @@
 .row-body > .row-top { display: flex; align-items: baseline; gap: 1.5ch; height: 1.25rem; line-height: 1.25rem; font-size: var(--small); }
 .row-project { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hue); }
 .row-why { flex: none; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; color: var(--shadow); }
-.row-time { flex: none; min-width: 4ch; text-align: right; color: var(--shadow); font-variant-numeric: tabular-nums; }
+.row-time { flex: none; min-width: 4ch; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
 .row-body > .row-title { height: 1.625rem; line-height: 1.625rem; color: var(--note); }
 .row-body > .row-state { height: 1.25rem; line-height: 1.25rem; font-size: 0.875rem; color: var(--quiet); }
 .pin { flex: none; font-size: 0.75rem; }

@@ -163,7 +163,9 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 /* What it waits on */
 #pending:empty, #queue:empty { display: none; }
 .ask { margin-bottom: 0.5rem; padding: 0.625rem 0.75rem; border: 1px solid var(--card-needs-edge); border-radius: var(--r); background: var(--card-needs); font-size: 0.9375rem; }
-.ask-head { font-weight: 700; color: var(--needs); overflow-wrap: anywhere; }
+.ask-head { display: flex; font-weight: 700; color: var(--needs); }
+.ask-head > span { min-width: 0; overflow-wrap: anywhere; }
+.ask-head > .ask-mark { flex: none; white-space: pre; }
 .ask-reason, .ask-note { margin-top: 0.25rem; font-size: 0.875rem; }
 .ask-plan { max-height: 36vh; overflow: auto; margin: 0.5rem 0 0; padding: 0.5rem 0.75rem; border: 1px solid var(--card-edge); border-radius: var(--r); background: var(--bg); font: 0.875rem/1.5 var(--font); white-space: pre-wrap; }
 .question { margin-top: 0.5rem; }
@@ -197,7 +199,13 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 .choices:empty { display: none; }
 /* Taller than its room, it scrolls between what it is and its answers. */
 #pending > .ask > .choices { margin-top: 0.75rem; position: sticky; bottom: 0; margin-bottom: -0.625rem; padding-bottom: 0.625rem; background: var(--card-needs); }
-#pending > .ask > .choices::before { content: ""; position: absolute; inset: -0.75rem 0 auto; height: 0.75rem; background: linear-gradient(to top, var(--card-needs), transparent); pointer-events: none; }
+#pending > .ask > .choices::before { content: ""; position: absolute; inset: -2.5rem 0 auto; height: 2.5rem; background: linear-gradient(to top, var(--card-needs) 15%, transparent); pointer-events: none; opacity: 0; }
+/* While more waits under the answers, the last of it fades. */
+@supports (animation-timeline: --stack) {
+  .composer-stack { scroll-timeline: --stack; }
+  #pending > .ask > .choices::before { animation: more-below linear; animation-timeline: --stack; }
+}
+@keyframes more-below { from, 85% { opacity: 1; } to { opacity: 0; } }
 .ask[data-kind="question"] > .ask-head { position: sticky; top: 0; margin-top: -0.625rem; padding-block: 0.625rem 0.25rem; background: var(--card-needs); }
 .ask[data-kind="question"] > .ask-head::after { content: ""; position: absolute; inset: 100% 0 auto; height: 0.5rem; background: linear-gradient(var(--card-needs), transparent); pointer-events: none; }
 /* On a phone there is one place to write: the question's own, unless a message is begun. */
@@ -215,7 +223,7 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
   width: 100%; max-width: calc(var(--column) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) max(0.625rem, env(safe-area-inset-bottom));
 }
 #composer { display: flex; flex-direction: column; max-height: 70dvh; }
-#composer:has(.ask[data-kind="question"]) { max-height: calc(100dvh - var(--head)); }
+#composer:has(.ask[data-kind="question"]) { max-height: calc(100dvh - var(--head) - 0.75rem); }
 .ended:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 2ch; margin-bottom: 0.625rem; font-size: var(--small); color: var(--note); }
 .ended .btn { flex: none; color: var(--ink); }
 /* Romacs's floating composer: a rimmed card, lit while you write in it. */
@@ -288,6 +296,7 @@ button.worker:hover .name { text-decoration: underline; text-underline-offset: 3
 
 @media (max-height: 640px) {
   #composer { max-height: 66dvh; }
+  .option { min-height: 2.5rem; padding-block: 0.25rem; }
   .activity { max-height: max(8rem, 27dvh); }
   #composer:has(.attach-chip) textarea { max-height: 10dvh; }
 }

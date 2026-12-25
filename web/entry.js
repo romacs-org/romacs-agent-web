@@ -51,7 +51,7 @@ export function whyOf(row, {asking = 0, unread = false} = {}) {
   if (unread) return "replied";
   if (row.key === "working") return activityOf(row) || "thinking";
   if (row.queued) return `${row.queued} queued`;
-  return ["waiting", "queued", "limited", "watching"].includes(row.key) ? row.key : "";
+  return ["waiting", "queued", "limited", "watching", "ended"].includes(row.key) ? row.key : "";
 }
 
 const date = new Intl.DateTimeFormat([], {month: "short", day: "numeric"});

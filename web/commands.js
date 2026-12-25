@@ -37,7 +37,7 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
       add("Jump to latest", latest);
       if (!document.getElementById("next").hidden) add("Next that needs you", click("next"), onPage);
       const narrow = document.getElementById("narrow");
-      if (!narrow.hidden) add(narrow.ariaPressed === "true" ? "Widen" : "Narrow to messages between agents", click("narrow"), onPage);
+      if (!narrow.hidden) add(narrow.ariaPressed === "true" ? "Widen" : "Narrow to messages between agents", click("narrow"), {onPage: narrow.checkVisibility()});
     }
     const all = [...rows.values()], labels = projectLabels(all), waiting = new Set(needsYou(all, isUnread));
     const recent = all.filter(row => !waiting.has(row)).sort((a, b) => b.last_time - a.last_time);

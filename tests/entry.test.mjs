@@ -40,6 +40,7 @@ test("what goes on is a word or two, without a tool server's name", () => {
   assert.equal(activityOf(row({activity: "Inspecting tests"})), "Inspecting tests");
   assert.equal(whyOf(row(working)), "thinking");
   assert.equal(whyOf(row({key: "waiting"})), "waiting");
+  assert.equal(whyOf(row({key: "ended"})), "ended");
   assert.equal(whyOf(row({key: "completed", queued: 2})), "2 queued");
   assert.equal(whyOf(row({key: "limited"})), "limited");
   assert.equal(whyOf(row()), "");
