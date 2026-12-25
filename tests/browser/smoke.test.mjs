@@ -124,6 +124,19 @@ describe("romacs-agent-web browser smoke tests", () => {
     await inInbox.locator(".row-body").tap();
     await page.locator("#events .entry").first().waitFor();
     assert.equal(await settle.getAttribute("aria-label"), "Settle and close");
+    // Left and opened again before the answer, it stays open.
+    const handle = relay.handleRpc.bind(relay);
+    let answer;
+    relay.handleRpc = (ws, msg) => { if (msg.method === "agents/settle") answer = () => apply(ws, msg); else handle(ws, msg); };
+    const apply = (ws, {id}) => ws.send(JSON.stringify({jsonrpc: "2.0", id, result: {state: "applied"}}));
+    await settle.tap();
+    await page.tap("#back");
+    await inInbox.locator(".row-body").tap();
+    await page.locator("#events .entry").first().waitFor();
+    answer();
+    await page.locator("#notice").getByText("Settled.").waitFor();
+    assert.equal(await page.getAttribute("body", "data-view"), "thread");
+    relay.handleRpc = handle;
     await settle.tap();
     await page.waitForSelector('body[data-view="list"]');
     await inInbox.waitFor({state: "detached"});
@@ -148,8 +161,12 @@ describe("romacs-agent-web browser smoke tests", () => {
     const {page, relay} = app;
     await page.click('.row[data-id="sess-done"] .row-body');
     await page.locator("#settle").waitFor();
+    await page.keyboard.press("Alt+x");
+    await page.fill("#command-query", "settle and close");
     relay.pushRowChange("sess-done", {key: "approval"});
     await page.locator("#settle").waitFor({state: "hidden"});
+    await page.keyboard.press("Enter");
+    assert.equal(relay.calls("agents/settle").length, 0, "it asks for something since M-x opened");
     relay.pushRowChange("sess-done", {key: "completed"});
     await page.locator("#settle").waitFor();
     relay.pushRowChange("sess-done", {parent: "sess-claude"});

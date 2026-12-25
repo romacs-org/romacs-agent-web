@@ -179,8 +179,9 @@ async function settleAll(confirmed) {
   const eligible = new Set(finished.map(row => row.id));
   const sweep = confirmed.filter(row => eligible.has(row.id));
   const results = await Promise.allSettled(sweep.map(row => client.command("agents/settle", {id: row.id, on: true})));
-  const failed = results.filter(r => r.status === "rejected" || r.value.state !== "applied").length;
-  notice(failed ? `Settled ${sweep.length - failed}; ${failed} could not be.` : `Settled ${sweep.length}.`);
+  const settled = sweep.filter((_, i) => results[i].value?.state === "applied"), failed = sweep.length - settled.length;
+  notice(failed ? `Settled ${settled.length}; ${failed} could not be.` : `Settled ${settled.length}.`,
+    settled.length ? {action: ["Undo", () => { for (const {id} of settled) settle(id, false); }]} : {});
 }
 
 /* The Settled section, as the Romacs board shows it: a history step, so
@@ -215,11 +216,11 @@ async function settle(id, on) {
 
 // The open one, which is then left, as Romacs' chat does.
 async function settleOpen() {
-  const row = openRow(), on = !isSettled(row);
+  const session = open, row = openRow(), on = !isSettled(row);
   $("settle").disabled = true;
   const done = await settle(row.id, on);
   $("settle").disabled = false;
-  if (done && on && open?.id === row.id) toInbox();
+  if (done && on && open === session) toInbox();   // not one opened since, even the same
 }
 
 // Beside a request a tick would read as the answer.

@@ -34,8 +34,9 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
     if (view === "draft") add("Choose project", click("draft-project"), onPage);
     if (view === "thread") {
       add("Rename session", click("title"));
-      const settle = document.getElementById("settle");
-      if (!settle.hidden) add(settle.title, click("settle"), onPage);
+      const settle = document.getElementById("settle"), does = settle.title;
+      // The session may have asked for something, or been settled, since.
+      if (!settle.hidden) add(does, () => { if (!settle.hidden && settle.title === does) settle.click(); }, onPage);
       add("Jump to latest", latest);
       if (!document.getElementById("next").hidden) add("Next that needs you", click("next"), onPage);
       const narrow = document.getElementById("narrow");

@@ -257,8 +257,11 @@ describe("reading a conversation", () => {
     relay.pushRowChange("sess-done", {key: "approval"});
     await page.locator('.row[data-id="sess-done"] .dot[data-kind="you"]').waitFor();
     await page.locator("#row-sheet-actions .btn").tap();
-    await page.waitForFunction(() => document.getElementById("notice").textContent === "Settled 1.");
+    await page.locator("#notice").getByText("Settled 1.").waitFor();
     assert.deepEqual(relay.calls("agents/settle").map(call => call.params.id), ["other"]);
+    await page.locator('.row[data-id="other"]').waitFor({state: "detached"});
+    await page.locator("#notice").getByRole("button", {name: "Undo"}).tap();
+    await page.locator('.row[data-id="other"]').waitFor();
     assertNoErrors();
   });
 
