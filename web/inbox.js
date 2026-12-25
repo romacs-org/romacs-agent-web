@@ -47,9 +47,10 @@ function foldButton(row, kids, unfolded, fold) {
 // What is done with is put away under its own heading.
 function headingNode({heading, count, finished}, settleFinished) {
   const node = el("div", "section");
-  node.append(el("h3", null, heading), el("span", "held", count ? String(count) : ""));
+  node.dataset.section = heading;
+  node.append(el("h3", null, heading), el("span", "held", count && count !== finished ? String(count) : ""));
   if (finished) {
-    const button = el("button", "sweep", `Settle ${finished}`);
+    const button = el("button", "btn quiet", `Settle ${finished}`);
     button.id = "settle-finished";
     button.type = "button";
     button.onclick = settleFinished;

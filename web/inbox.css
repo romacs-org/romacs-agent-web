@@ -23,16 +23,14 @@
 #rows { flex: 1; padding: 0.25rem 0.375rem 1rem; }
 .section {
   display: flex; align-items: center; gap: 1.5ch; min-height: 2.75rem;
-  padding: 0.75rem 0.625rem 0; font-size: 0.875rem; color: var(--accent);
+  padding: 0.75rem 0.625rem 0; font-size: 0.875rem; color: var(--note);
 }
+.section[data-section="Needs you"] { color: var(--accent); }
 .section .held { flex: 1; text-align: right; font-size: var(--small); color: var(--shadow); font-variant-numeric: tabular-nums; }
-.section:has(.sweep) .held { text-align: left; }
-.sweep { position: relative; height: 1.875rem; padding: 0 0.625rem; border: 1px solid var(--rule); border-radius: var(--r); color: var(--note); font-size: var(--small); }
-.sweep::after { content: ""; position: absolute; inset: -0.4375rem 0; }
-.sweep:hover { border-color: var(--card-edge); background: var(--card); color: var(--ink); }
+.section:has(.btn) .held { text-align: left; }
 
 /* Where you are needed */
-.project-bar { flex: none; display: flex; gap: 0.3125rem; padding: 0.5rem 1.25rem 0.5rem 0.75rem; mask-image: linear-gradient(to left, transparent, #000 1.25rem); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--rule); }
+.project-bar { flex: none; display: flex; gap: 0.3125rem; padding: 0.5rem 2rem 0.5rem 0.75rem; mask-image: linear-gradient(to left, transparent, #000 2rem); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--rule); }
 .project-bar::-webkit-scrollbar { display: none; }
 .project {
   flex: none; display: inline-flex; align-items: center; gap: 1ch; height: 2.25rem; padding: 0 0.5625rem;
@@ -62,7 +60,7 @@
 .row-why { flex: none; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; color: var(--shadow); }
 .row-time { flex: none; min-width: 4ch; text-align: right; color: var(--shadow); font-variant-numeric: tabular-nums; }
 .row-body > .row-title { height: 1.625rem; line-height: 1.625rem; color: var(--note); }
-.row-body > .row-state { height: 1.25rem; line-height: 1.25rem; font-size: 0.875rem; color: var(--shadow); }
+.row-body > .row-state { height: 1.25rem; line-height: 1.25rem; font-size: 0.875rem; color: color-mix(in srgb, var(--note), var(--shadow)); }
 .pin { flex: none; font-size: 0.75rem; }
 .row > .dot[data-kind="done"] { color: var(--shadow); }
 .row > .dot[data-kind="working"] ~ .row-body :is(.row-title, .row-state) { color: var(--note); }

@@ -15,7 +15,7 @@
 #commands button { flex: none; width: 2.75rem; height: 100%; color: var(--note); font-size: 1.25rem; }
 /* As high whatever it holds: the prompt stays where it is while you type.
    No higher than the keyboard leaves room for, under the prompt. */
-#commands ul { --row: 2.75rem; height: round(down, min(22rem, 46dvh, calc(100dvh - var(--keyboard) - var(--foot) - 3.75rem)), var(--row)); margin: 0 0 0.375rem; padding: 0 0.375rem; overflow-y: auto; list-style: none; }
+#commands ul { --row: 2.75rem; height: round(down, min(22rem, 46dvh, calc(100dvh - var(--keyboard) - var(--foot) - 3.75rem)), var(--row)); margin: 0 0 0.375rem; padding: 0 0.375rem 1.25rem; overflow-y: auto; list-style: none; scroll-padding-bottom: 1.25rem; mask-image: linear-gradient(to top, transparent, #000 1.25rem); }
 #commands li {
   display: flex; align-items: baseline; justify-content: space-between; gap: 2ch;
   height: var(--row); padding: 0.625rem 0.5rem; border-radius: var(--r); line-height: 1.5rem; white-space: nowrap; cursor: pointer;
@@ -24,8 +24,8 @@
 #commands li[aria-selected="true"] { background: var(--card-user); }
 #commands li[aria-selected="true"] > span { font-weight: 700; }
 #commands small { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: var(--small); color: var(--note); }
-#commands li:not(.session) + .session { position: relative; }
-#commands li:not(.session) + .session::before { content: ""; position: absolute; inset: 0 0.5rem auto; border-top: 1px solid var(--rule); }
+#commands :is(li:not(.session) + .session, .session + li:not(.session)) { position: relative; }
+#commands :is(li:not(.session) + .session, .session + li:not(.session))::before { content: ""; position: absolute; inset: 0 0.5rem auto; border-top: 1px solid var(--rule); }
 #commands small[data-needs] { color: var(--accent); }
 #commands small[data-needs="failed"] { color: var(--failed); }
 #commands p { position: absolute; top: 3.75rem; left: 0.875rem; color: var(--note); }

@@ -8,9 +8,7 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
   const list = dialog.querySelector("ul");
   let all, choices, selected;
 
-  // Each with the text a search matches, made once per opening.  What has a
-  // button on the page (ONPAGE) comes once you type; before that, the
-  // sessions that need you.
+  // Each with the text a search matches, made once per opening.
   function commands() {
     const view = document.body.dataset.view;
     const items = [];
@@ -18,7 +16,7 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
       items.push({name, run, detail, needs, onPage, text: `${name} ${detail} ${also}`.toLowerCase()});
     const onPage = {onPage: true};
     const click = id => () => document.getElementById(id).click();
-    if (view !== "draft") add("New session", click("new"), {onPage: view === "list"});
+    if (view !== "draft") add("New session", click("new"), {onPage: document.getElementById("new").checkVisibility()});
     if (view !== "list") {
       const prefix = view === "draft" ? "draft-" : "";
       add("Inbox", inbox, onPage);
@@ -61,9 +59,16 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
     item.run();
   }
 
+  // Before you type: the sessions that need you, the commands without a
+  // button on the page (ONPAGE), and the other sessions.
+  function offered() {
+    const rest = all.filter(({needs, onPage}) => !needs && !onPage);
+    return [...all.filter(({needs}) => needs), ...rest];
+  }
+
   function render() {
     const words = input.value.toLowerCase().trim().split(/\s+/);
-    const found = all.filter(({text, onPage}) => words[0] ? words.every(word => text.includes(word)) : !onPage);
+    const found = words[0] ? all.filter(({text}) => words.every(word => text.includes(word))) : offered();
     choices = found.slice(0, 60);
     dialog.querySelector(".of").textContent = words[0] ? `${found.length}/${all.length}` : String(found.length);
     input.setAttribute("aria-expanded", String(choices.length > 0));

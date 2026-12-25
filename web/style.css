@@ -147,6 +147,9 @@ kbd, .key { font: inherit; font-weight: 700; color: var(--working); }
   background: var(--card); color: var(--ink); font-size: 0.875rem;
 }
 .btn:not(:disabled):hover { border-color: var(--card-selected-edge); background: var(--card-selected); }
+/* A button that is seldom wanted: lower than a finger, whose room goes past its edge. */
+.btn.quiet { position: relative; min-height: 2.25rem; padding: 0 0.625rem; background: none; color: var(--note); font-size: var(--small); font-variant-numeric: tabular-nums; }
+.btn.quiet::after { content: ""; position: absolute; inset: -0.25rem 0; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
 .btn.primary:not(:disabled):hover { background: var(--prompt); border-color: var(--prompt); }
 
@@ -186,7 +189,7 @@ body:not([data-view="draft"]) #draft { display: none; }
   #meta:has(.pending-count) .detail { display: none; }
 }
 @media (max-width: 359px) {
-  #meta .detail { display: none; }
+  #meta .detail, #meta .dot[data-kind="done"] + span { display: none; }
   #meta .place { max-width: 12ch; }
 }
 
@@ -196,9 +199,8 @@ body:not([data-view="draft"]) #draft { display: none; }
 }
 .draft-hero { padding: 0 var(--gutter); text-align: center; color: var(--note); font-weight: 400; font-size: 1.125rem; overflow-wrap: anywhere; }
 .nowrap { display: inline-block; max-width: 100%; }
-.draft-project { min-height: 2.75rem; padding: 0 0.25rem; font-weight: 700; color: var(--accent); overflow-wrap: anywhere; }
-.draft-project::after { content: " ▾"; font-weight: 400; color: var(--note); }
-.draft-project:hover { text-decoration: underline; text-underline-offset: 4px; }
+.draft-project.btn.quiet { min-height: 2.75rem; font-size: inherit; font-weight: 700; color: var(--accent); overflow-wrap: anywhere; }
+.draft-project.btn::after { content: "▾"; position: static; margin-left: 1ch; font-weight: 400; color: var(--note); }
 
 .empty-main { display: none; height: 100dvh; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; color: var(--note); }
 .empty-hint { font-size: var(--small); color: var(--shadow); }
@@ -250,9 +252,7 @@ body:not([data-view="draft"]) #draft { display: none; }
 .pickers > div { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .pickers select {
   padding-right: 2rem; appearance: none;
-  background: var(--bg) linear-gradient(45deg, transparent 50%, var(--accent) 50%) right 17px center / 5px 5px no-repeat;
-  background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%), linear-gradient(135deg, var(--accent) 50%, transparent 50%);
-  background-position: right 17px center, right 12px center;
+  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23d48a20' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E") right 0.75rem center / 0.75rem no-repeat;
 }
 @media (forced-colors: active) { .pickers select { appearance: auto; } }
 @media (max-width: 480px) { .pickers, #switch .pickers { grid-template-columns: minmax(0, 1fr); } }
@@ -286,6 +286,11 @@ body:not([data-view="draft"]) #draft { display: none; }
 #notice:empty, #connection:empty { display: none; }
 body[data-view]:not([data-view="list"]) :is(#notice, #connection) { bottom: auto; top: calc(var(--bar) + env(safe-area-inset-top) + 0.5rem); }
 
+/* The header's words stand over the column they are about. */
+@media (min-width: 768px) {
+  .btn.quiet:not(.draft-project) { min-height: 1.75rem; }
+  .bar { padding-inline: max(var(--gutter), (100% - var(--column)) / 2); }
+}
 @media (min-width: 768px) {
   :root { --gutter: 1.5rem; --bar: 2.375rem; --sidebar-w: 19rem; }
   body { font-size: 0.9375rem; }

@@ -77,7 +77,7 @@
     <h2 id="list-label" class="buffer-name">Inbox</h2>
     <span id="needs" class="needs-count"></span>
     <span class="grow"></span>
-    <button type="button" id="settled" class="link" hidden></button>
+    <button type="button" id="settled" class="btn quiet" hidden></button>
   </header>
   <form id="search" class="search">
     <svg><use href="#i-search"/></svg>
@@ -108,6 +108,7 @@
     <div class="column">
       <button id="earlier" class="earlier" hidden>↑ Earlier turns</button>
       <div id="events" class="log"></div>
+      <p id="now" class="now" hidden></p>
     </div>
   </div>
   <form id="composer" class="composer">
@@ -144,7 +145,7 @@
   </header>
   <div class="draft-center">
     <img class="brand-mark draft-mark" src="/icon.svg" alt="">
-    <h2 class="draft-hero">Start in <span class="nowrap"><button type="button" id="draft-project" class="draft-project">a project</button></span></h2>
+    <h2 class="draft-hero">Start in <span class="nowrap"><button type="button" id="draft-project" class="btn quiet draft-project">a project</button></span></h2>
   </div>
   <form id="draft-composer" class="composer">
     <div class="composer-card">

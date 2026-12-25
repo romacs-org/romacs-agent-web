@@ -8,6 +8,10 @@
 #thread-status { flex: none; }
 #thread:has(#events > .entry) #thread-status .empty { padding: 0.75rem 1rem; border-bottom: 1px solid var(--rule); }
 
+/* What it does now */
+.now { display: flex; gap: 1ch; margin-top: 0.625rem; font-size: 0.875rem; color: var(--note); }
+.log:has(> .running:last-child) + .now, .log.narrowed + .now { display: none; }
+
 /* Lines of one piece of work sit close; a change of voice has air. */
 .log { display: flex; flex-direction: column; gap: 0.625rem; }
 .entry { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -70,8 +74,9 @@
 }
 .narrowed-line .link { color: var(--link); }
 .narrow { flex: none; display: inline-flex; align-items: center; gap: 0.75ch; min-width: 2.75rem; height: 2.75rem; padding: 0 0.375rem; color: var(--note); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
-.next { flex: none; display: inline-flex; align-items: center; gap: 0.75ch; height: 2.75rem; padding: 0 0.375rem; color: var(--note); font-size: 0.875rem; }
-.next:hover { color: var(--ink); }
+.next { flex: none; position: relative; display: inline-flex; align-items: center; gap: 0.75ch; height: 2.25rem; padding: 0 0.625rem; border: 1px solid var(--card-needs-edge); border-radius: var(--r); background: var(--card-needs); font-size: 0.875rem; }
+.next::after { content: ""; position: absolute; inset: -0.25rem 0; }
+.next:hover { border-color: var(--accent); }
 .narrow:hover, .narrow[aria-pressed="true"] { color: var(--accent); }
 
 /* Thinking */
@@ -194,13 +199,14 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 textarea.prompt { flex: 1; min-width: 0; min-height: 2.75rem; max-height: 36dvh; field-sizing: content; resize: none; padding: 0.625rem 0; border: 0; outline: 0; background: none; font-size: 1rem; line-height: 1.5rem; }
 
 .send { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--r); color: var(--accent); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.send svg { width: 1.25rem; height: 1.25rem; stroke-width: 2.25; }
+.send svg { width: 2.125rem; height: 2.125rem; padding: 0.4375rem; border-radius: var(--r); background: var(--accent); color: #000; stroke-width: 2.25; }
 .send .i-stop { display: none; fill: currentColor; }
-.send[data-mode="stop"] { color: var(--failed); }
+.send .i-stop { background: var(--card-failed); color: var(--failed); outline: 1px solid var(--card-failed-edge); outline-offset: -1px; }
 .send[data-mode="stop"] .i-stop { display: block; }
 .send[data-mode="stop"] .i-send { display: none; }
-@media (hover: hover) { .send:not(:disabled):hover { background: var(--card-selected); } }
-.send:disabled, #composer:has(#attachments:empty):has(#message:placeholder-shown) #send:not([data-mode="stop"]) { color: var(--shadow); opacity: 1; }
+@media (hover: hover) { .send:not(:disabled):hover svg { filter: brightness(1.15); } }
+.send:disabled, #composer:has(#attachments:empty):has(#message:placeholder-shown) #send:not([data-mode="stop"]) { opacity: 1; }
+.send:disabled .i-send, #composer:has(#attachments:empty):has(#message:placeholder-shown) .i-send { background: none; color: var(--shadow); }
 .send.holding { animation: holding 0.45s linear forwards; }
 @keyframes holding { to { background: var(--card-user); transform: scale(0.9); } }
 
@@ -250,6 +256,7 @@ button.worker:hover .name { text-decoration: underline; text-underline-offset: 3
 /* A keyboard over a phone on its side leaves room for the composer alone. */
 @media (max-height: 300px) { .hud { display: none; } }
 @media (min-width: 768px) {
+  .next { height: 1.75rem; }
   textarea.prompt, .q-free { font-size: 0.9375rem; }
   .choice, button.worker, .activity-toggle, .activity-head { min-height: 2.125rem; }
   .copy { width: 2rem; height: 2rem; }

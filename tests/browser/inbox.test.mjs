@@ -226,7 +226,7 @@ describe("the inbox", () => {
     await page.click("#thread .mx");
     const names = await page.locator("#completions li > span").allTextContents();
     assert.ok(!names.includes("Choose model"), "it has a button on the page");
-    assert.equal(names[names.indexOf("Jump to latest") + 1], "Deploy the site");
+    assert.deepEqual(names.slice(0, 5), ["Deploy the site", "Name the release", "Build for macOS", "Never began", "New session"]);
     assert.match(await page.locator("#completions [data-needs]").first().textContent(), / · approve$/);
     await page.fill("#command-query", "choose mod");
     assert.deepEqual(await page.locator("#completions li > span").allTextContents(), ["Choose model"]);

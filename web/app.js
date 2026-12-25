@@ -468,6 +468,16 @@ function drawMeta() {
     }
   }
   $("meta").replaceChildren(...meta);
+  drawNow(row);
+}
+
+// What it does now, under its last words; a call that runs says so itself.
+function drawNow(row) {
+  const now = $("now"), doing = row?.key !== "working" ? "" : row.activity ? `running ${activityOf(row)}` : "thinking";
+  if (now.textContent === doing) return;
+  now.hidden = !doing;
+  now.replaceChildren(...(doing ? [dot(row), doing] : []));
+  followLatest();
 }
 
 // Read is what was on screen: the turns that came, in a transcript that
