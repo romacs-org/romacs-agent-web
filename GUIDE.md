@@ -55,10 +55,11 @@ lists every module for preloading, so add new ones there.
 - `app.js` connects navigation and user actions to the service.
   `protocol.js` handles transport. `session.js` merges paged history,
   live events and the worker roster for the open conversation.
+- `feed.js` keeps the list of sessions in step with Romacs.
 - `list.js` derives the inbox's sections, order and labels from session
   snapshots, `entry.js` the words of one entry. `seen.js` says what is unread.
-  `indexRows` reads every session, so `app.js` keeps its result until
-  `applyRows` changes one. `buildListView` runs on each paint and letter
+  `indexRows` reads every session, so `feed.js` keeps its result until
+  `put` changes one. `buildListView` runs on each paint and letter
   searched, and reads only the roots.
   `inbox.js` updates the corresponding DOM rows. Replace changed row
   objects instead of mutating them so the inbox can reuse unchanged rows.

@@ -15,9 +15,9 @@ import {pasteText} from "./clipboard.js";
 // the Romacs agents service (doc/agent-protocol.org) as its own client model
 // (romacs-agent-client.el) mirrors it.
 
-import {cached, save} from "./cache.js";
+import {makeFeed} from "./feed.js";
 import {connect, uuid} from "./protocol.js";
-import {stateOf, isSettled, indexRows, needsYou, projectLabels, projectOf} from "./list.js";
+import {stateOf, isSettled, needsYou, projectLabels, projectOf} from "./list.js";
 import {hueOf} from "./hues.js";
 import {Chat} from "./chat.js";
 import {buildAnswerPayload, pendingView} from "./pending.js";
@@ -30,12 +30,7 @@ import {activityPanel} from "./activity.js";
 import {initLightbox} from "./images.js";
 
 /* State */
-const rows = new Map();          // id -> row; only applyRows changes it
-let index = null;                // what the inbox derives from the rows, until one changes
-let list = {status: "loading", error: null, revision: null, generation: null, seq: 0};
 const recent = new Map();
-let checkpoint = cached("board");
-let heldRows = null;
 let open = null;                 // the followed session
 let query = "";
 let settledView = !!(window.history.state && window.history.state.settled);  // the Settled section shows
@@ -57,6 +52,11 @@ const renderActivity = activityPanel($("activity"), {
 let selectedSkills = [];
 let canComplete = false;
 const client = connect({onWelcome: welcome, onNotify: notify, onState: connectionState});
+const feed = makeFeed(client, {
+  whole: () => pruneSeen(rows), changed: refreshActivity, draw: drawList, drawSoon: drawPaced,
+  failed: why => notice(`Could not refresh sessions: ${why}`),
+});
+const {rows} = feed;
 
 function connectionState(state, err) {
   if (state === "closed" || state === "failed") {
@@ -72,80 +72,19 @@ function connectionState(state, err) {
 
 async function welcome(reply) {
   canComplete = reply.capabilities?.includes("complete") ?? false;
-  if (checkpoint) {
-    const saved = await checkpoint;
-    checkpoint = null;
-    if (saved && saved.generation === reply.server.generation && Number.isSafeInteger(saved.revision)
-        && Array.isArray(saved.rows) && saved.rows.every(row => typeof row?.id === "string")) {
-      applyRows(saved.rows);
-      list.generation = saved.generation;
-      list.revision = saved.revision;
-    }
-  }
-  if (reply.server.generation !== list.generation) {
-    applyRows([], [], true);
+  if (await feed.welcome(reply.server.generation)) {
     recent.clear();
     // Another service: what the open session holds is no base to resume from.
     if (open) open.complete = false;
-    list = {...list, status: "loading", revision: null, generation: reply.server.generation};
   }
   loadProviders(client).then(() => { drawList(); if (open) drawHeader(); else newChat.drawModel(); }).catch(() => {});
-  watch();
+  feed.watch();
   if (open) follow(open.id);
   else if (window.history.state?.id) follow(window.history.state.id);
   else if (window.history.state?.draft && document.body.dataset.view !== "draft") draft();
 }
 
 /* The list */
-async function watch() {
-  const mine = ++list.seq;
-  heldRows = [];
-  if (list.status !== "ready") {
-    list.status = "loading";
-    list.error = null;
-    drawList();
-  }
-  const params = list.revision != null ? {since: list.revision, generation: list.generation} : {};
-  try {
-    const reply = await client.paged("agents/sessions.watch", params, ["rows", "removed"]);
-    if (mine !== list.seq) return;
-    const reset = reply.reset || list.revision == null;
-    applyRows(reply.rows, reply.removed, reset);
-    list.revision = reply.revision;
-    const pending = heldRows;
-    heldRows = null;
-    list.status = "ready"; list.error = null;
-    pruneSeen(rows);
-    refreshActivity(reply.rows);
-    for (const change of pending) {
-      if (!applyChange(change)) return watch();
-    }
-    drawList();
-    // Checkpoint once per subscription, never per streaming event, and after
-    // the inbox has painted: copying every row holds the page.
-    if (reset || reply.rows.length || reply.removed.length || pending.length) setTimeout(checkpointBoard, 300);
-  } catch (err) {
-    if (mine !== list.seq) return;
-    heldRows = null;
-    list.status = "error";
-    list.error = err.message || "Request failed";
-    if (rows.size) notice(`Could not refresh sessions: ${list.error}`);
-    drawList();
-  }
-}
-
-function checkpointBoard() {
-  if (list.status !== "ready") return;
-  save("board", {generation: list.generation, revision: list.revision, rows: [...rows.values()]});
-}
-
-function applyRows(changed = [], removed = [], reset = false) {
-  index = null;
-  if (reset) rows.clear();
-  for (const row of changed) rows.set(row.id, row);
-  for (const id of removed) rows.delete(typeof id === "string" ? id : id.id);
-}
-
 const phone = matchMedia("(max-width: 767px)");
 phone.addEventListener("change", drawList);
 document.addEventListener("visibilitychange", drawList);
@@ -199,11 +138,11 @@ const inbox = makeInbox($("rows"), {visit, settle, settleFinished, rowActions, r
 
 let finished = [];
 function paintList() {
-  if (rows.size || list.status !== "loading") finishLaunch();
-  finished = inbox.render(index ??= indexRows(rows), {query, settledView, current: open?.id});
+  if (rows.size || feed.status !== "loading") finishLaunch();
+  finished = inbox.render(feed.index(), {query, settledView, current: open?.id});
   if (rows.size) return;
-  if (list.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", list.error, watch));
-  if (list.status === "loading") $("rows").replaceChildren(el("p", "empty", "Loading sessions…"));
+  if (feed.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", feed.error, feed.watch));
+  if (feed.status === "loading") $("rows").replaceChildren(el("p", "empty", "Loading sessions…"));
 }
 
 function settleFinished() {
@@ -216,7 +155,7 @@ function settleFinished() {
 async function settleAll(confirmed) {
   // One that took up work or a question since the sheet opened stays, which
   // only a list that is up to date can tell.
-  if (list.status !== "ready" || heldRows || document.body.dataset.connection !== "open") {
+  if (!feed.current || document.body.dataset.connection !== "open") {
     return notice("Nothing settled: the inbox is still catching up. Try again.");
   }
   paintList();
@@ -503,22 +442,8 @@ function drawHeader() {
 }
 
 /* Notifications */
-function applyChange(params) {
-  if (params.stale || list.revision == null) return false;
-  if (params.revision <= list.revision) return true;
-  if (params.revision !== list.revision + 1) return false;
-  applyRows(params.rows, params.removed);
-  list.revision = params.revision;
-  refreshActivity(params.rows);
-  return true;
-}
-
 function notify(method, params) {
-  if (method === "agents/sessions.changed") {
-    if (heldRows) return heldRows.push(params);
-    if (!applyChange(params)) return watch();
-    return drawPaced();
-  }
+  if (method === "agents/sessions.changed") return feed.notify(params);
   if (open && params.session === open.id && open.notify(method, params) === "reset") follow(open.id);
 }
 
@@ -550,7 +475,7 @@ function sessionChanged(change, events) {
       return markOpenRead();
     }
     case "row":
-      applyRows([open.row]);
+      feed.put([open.row]);
       drawHeader();
       markOpenRead();
       return drawPaced();
@@ -854,7 +779,7 @@ document.addEventListener("visibilitychange", () => {
   markOpenRead();
   inbox.refreshTimes();
   client.wake();
-  if (list.status === "error") watch();
+  if (feed.status === "error") feed.watch();
 });
 addEventListener("online", () => client.wake());
 let today = new Date().getDate();
