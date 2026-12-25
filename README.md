@@ -14,7 +14,7 @@
   <a href="./GUIDE.md#commands-and-media">Commands</a>
 </p>
 
-[![Romacs on a phone showing the inbox, two agents writing to each other and the M-x command picker](./mobile.png)](./mobile.png)
+[![Romacs on a phone showing the inbox, a question from an agent and the M-x command picker](./mobile.png)](./mobile.png)
 
 Your agents keep running in [Romacs](https://romacs.org/) on your computer.
 Open the web app on your phone over Tailscale to pick up the same sessions.

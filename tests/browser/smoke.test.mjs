@@ -533,6 +533,9 @@ describe("romacs-agent-web browser smoke tests", () => {
     assert.equal(await isVisible(page, "#message"), false, "one place to write");
     await page.click("#write");
     assert.equal(await page.evaluate(() => document.activeElement.id), "message");
+    await page.click("#model");
+    await page.click("#switch-cancel");
+    assert.equal(await isVisible(page, "#message"), true, "it stays while you use its buttons");
     await page.focus("#pending .q-free");
     assert.equal(await isVisible(page, "#message"), false);
     assert.equal(await page.locator("#pending .allow").isVisible(), false);

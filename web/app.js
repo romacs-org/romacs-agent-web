@@ -564,6 +564,7 @@ const renderPending = pendingView($("pending"), answer);
 
 function drawPending() {
   renderPending(open);
+  if (!open?.pending.size) delete $("composer").dataset.writing;
 }
 
 async function answer(sessionId, request, choice, answers) {
@@ -927,9 +928,10 @@ function startHere() {
   newSession(row && {cwd: row.cwd, provider: row.provider, model: row.model, effort: row.effort});
 }
 $("start-here").onclick = startHere;
-// A question holds the phone's one place to write, until you want the other.
+// A question holds the phone's one place to write, until you want the other;
+// it has it back when you turn to it, or when nothing waits.
 $("write").onclick = () => { $("composer").dataset.writing = ""; $("message").focus(); };
-$("message").addEventListener("blur", () => { delete $("composer").dataset.writing; });
+$("pending").addEventListener("focusin", () => { delete $("composer").dataset.writing; });
 $("switch-new").onclick = () => { $("switch").close(); startHere(); };
 
 initLightbox();
