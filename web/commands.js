@@ -24,6 +24,11 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
       add("Attach media", click(prefix + "attach"), onPage);
       add("Focus composer", () => document.getElementById(prefix + "message").focus(), onPage);
     }
+    if (view === "list") {
+      const sweep = document.getElementById("settle-finished"), settled = document.getElementById("settled");
+      if (sweep) add(`${sweep.textContent} finished`, click("settle-finished"));
+      if (!settled.hidden) add(settled.textContent.startsWith("Settled") ? "Show settled" : "Inbox", click("settled"));
+    }
     if (view === "draft") add("Choose project", click("draft-project"), onPage);
     if (view === "thread") {
       add("Rename session", click("title"));

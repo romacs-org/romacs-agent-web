@@ -60,11 +60,12 @@
 .row-why { flex: none; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; color: var(--shadow); }
 .row-time { flex: none; min-width: 4ch; text-align: right; color: var(--shadow); font-variant-numeric: tabular-nums; }
 .row-body > .row-title { height: 1.625rem; line-height: 1.625rem; color: var(--note); }
-.row-body > .row-state { height: 1.25rem; line-height: 1.25rem; font-size: 0.875rem; color: color-mix(in srgb, var(--note), var(--shadow)); }
+.row-body > .row-state { height: 1.25rem; line-height: 1.25rem; font-size: 0.875rem; color: var(--quiet); }
 .pin { flex: none; font-size: 0.75rem; }
 .row > .dot[data-kind="done"] { color: var(--shadow); }
 .row > .dot[data-kind="working"] ~ .row-body :is(.row-title, .row-state) { color: var(--note); }
 .row > .dot[data-kind="working"] ~ .row-body .row-why { color: var(--working); }
+.row > .dot[data-kind="limited"] ~ .row-body .row-why { color: var(--accent); }
 .row.context { opacity: 0.6; }
 
 /* What needs you is lit: a card with an edge in the colour of its reason. */

@@ -13,6 +13,7 @@
   --ink: #d4c5a0;
   --note: #9d947e;
   --shadow: #756b59;
+  --quiet: #89806c;
   --rule: #3c3931;
   --cursor: #9099d9;
 
@@ -138,7 +139,7 @@ kbd, .key { font: inherit; font-weight: 700; color: var(--working); }
 .dot[data-kind="done"] { color: var(--done); }
 .dot[data-kind="done"]::before { content: "✓"; }
 /* Opacity alone: anything else would repaint the page on every frame, all day. */
-@keyframes beacon { 50% { opacity: 0.4; } }
+@keyframes beacon { 50% { opacity: 0.65; } }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -189,7 +190,7 @@ body:not([data-view="draft"]) #draft { display: none; }
   #meta:has(.pending-count) .detail { display: none; }
 }
 @media (max-width: 359px) {
-  #meta .detail, #meta .dot[data-kind="done"] + span { display: none; }
+  #meta .detail, #meta .dot[data-kind="done"] + span, #meta .place + .sep:has(+ .dot[data-kind="done"]) { display: none; }
   #meta .place { max-width: 12ch; }
 }
 

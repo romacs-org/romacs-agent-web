@@ -18,7 +18,7 @@ export function matchProjects(projects, query, isPinned = () => false) {
     .sort((a, b) => isPinned(b) - isPinned(a) || (b.last_time || 0) - (a.last_time || 0));
 }
 
-export function makeDraft({client, isPinned, notice, composerCompletion, started}) {
+export function makeDraft({client, rows, isPinned, notice, composerCompletion, started}) {
   let projects = [];
   let loading = false, sending = false;
   let revision = 0;
@@ -33,9 +33,16 @@ export function makeDraft({client, isPinned, notice, composerCompletion, started
   const choose = next => { invalidate(); choice = choiceOf(next); writeChoice(choice); };
   const pinned = project => isPinned("project", projectOf(project));
 
+  // Its directory's name, with the one above it where another shares it.
+  function labelOf(cwd) {
+    const name = nameOf(cwd), known = [...projects, ...rows.values()];
+    const shared = known.some(other => other.cwd && other.cwd !== cwd && nameOf(other.cwd) === name);
+    return shared ? cwd.split("/").filter(Boolean).slice(-2).join("/") : name;
+  }
+
   function drawProject() {
     const button = $("draft-project");
-    button.textContent = choice.cwd ? nameOf(choice.cwd) : "a project";
+    button.textContent = choice.cwd ? labelOf(choice.cwd) : "a project";
     button.title = choice.cwd ? home(choice.cwd) : "";
     drawSend();
   }

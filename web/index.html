@@ -68,7 +68,7 @@
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 12h6m-6 4h4"/></symbol>
   <symbol id="i-quote" viewBox="0 0 24 24"><path d="M4 6v12M9 8h11M9 12h11M9 16h7"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 5"/></symbol>
-  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3.5 6.5 8.5 7 8.5-7"/></symbol>
+  <symbol id="i-between" viewBox="0 0 24 24"><path d="M20 8H4m4-4L4 8l4 4M4 16h16m-4-4 4 4-4 4"/></symbol>
 </svg>
 
 <aside id="list" class="sidebar">
@@ -99,7 +99,7 @@
       <h1><button id="title" type="button" class="title-edit" title="Click to rename"></button></h1>
       <p id="meta"></p>
     </div>
-    <button type="button" id="narrow" class="narrow" aria-pressed="false" title="Narrow to messages between agents" hidden><svg aria-hidden="true"><use href="#i-mail"/></svg><span id="narrow-count"></span><span class="visually-hidden">messages between agents</span></button>
+    <button type="button" id="narrow" class="narrow" aria-pressed="false" title="Narrow to messages between agents" hidden><svg aria-hidden="true"><use href="#i-between"/></svg><span id="narrow-count"></span><span class="visually-hidden">messages between agents</span></button>
     <button type="button" id="next" class="next" hidden>Next<span id="next-count" class="needs"></span></button>
   </header>
   <div id="narrowed" class="narrowed-line" hidden><span id="narrowed-count"></span><button type="button" id="widen" class="link">Widen</button></div>

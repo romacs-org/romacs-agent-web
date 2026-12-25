@@ -742,7 +742,7 @@ async function switchModel(event) {
 }
 
 /* Starting a session: the draft view, a step of history like a session */
-const newChat = makeDraft({client, isPinned, notice, composerCompletion, started: id => {
+const newChat = makeDraft({client, rows, isPinned, notice, composerCompletion, started: id => {
   window.history.replaceState({id, depth: window.history.state.depth, settled: settledView}, "");
   follow(id);
 }});
