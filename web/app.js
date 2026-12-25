@@ -399,6 +399,7 @@ async function earlier() {
 function drawTranscript(history) {
   chat.reset();
   if (history.historyUnsupported) chat.note({}, "History isn't served for this session — showing live events.");
+  else if (history.seq && !history.units.length) chat.note({}, "Romacs sent no history for this session.");
   for (const unit of history.units) for (const event of unit.events) chat.draw(event);
   if (chat.stream) chat.flushNow(chat.stream);
   drawNarrow();
