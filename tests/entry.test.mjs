@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {aboutOf, activityOf, ago, doingOf, plain, statusOf, timeOf} from "../web/entry.js";
+import {aboutOf, activityOf, ago, plain, statusOf, timeOf, whyOf} from "../web/entry.js";
 
 const row = fields => ({id: "x", title: "Fix parser", key: "completed", harness: "claude", model: "opus-4", last_time: 900, ...fields});
 
@@ -22,15 +22,25 @@ test("what needs you says so before anything else", () => {
   assert.equal(aboutOf(row({key: "waiting", objective: "Ship"}), 1), "1 thread needs you · Waiting on its workers");
 });
 
+test("why it needs you is a word or two, the most urgent first", () => {
+  assert.equal(whyOf(row({key: "approval"})), "approve");
+  assert.equal(whyOf(row({key: "question"}), {unread: true}), "asks you");
+  assert.equal(whyOf(row({key: "waiting"}), {asking: 1}), "asks you");
+  assert.equal(whyOf(row({key: "failed"}), {unread: true}), "failed");
+  assert.equal(whyOf(row({key: "unstarted"})), "never started");
+  assert.equal(whyOf(row(), {unread: true}), "replied");
+  assert.equal(aboutOf(row({key: "question", reply: "Two names fit.", objective: "Ship"})), "Two names fit.");
+});
+
 test("what goes on is a word or two, without a tool server's name", () => {
   const working = {key: "working"};
-  assert.equal(doingOf(row({...working, activity: "mcp__romacs__romacs_task_read"})), "task read");
+  assert.equal(whyOf(row({...working, activity: "mcp__romacs__romacs_task_read"})), "task read");
   assert.equal(activityOf(row({activity: "Inspecting tests"})), "Inspecting tests");
-  assert.equal(doingOf(row(working)), "thinking");
-  assert.equal(doingOf(row({key: "waiting"}), 1), "1 worker");
-  assert.equal(doingOf(row({key: "completed", queued: 2})), "2 queued");
-  assert.equal(doingOf(row({key: "limited"})), "limited");
-  assert.equal(doingOf(row()), "");
+  assert.equal(whyOf(row(working)), "thinking");
+  assert.equal(whyOf(row({key: "waiting"})), "waiting");
+  assert.equal(whyOf(row({key: "completed", queued: 2})), "2 queued");
+  assert.equal(whyOf(row({key: "limited"})), "limited");
+  assert.equal(whyOf(row()), "");
 });
 
 test("time is a turn's length while it runs, else its age", () => {

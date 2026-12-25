@@ -26,12 +26,12 @@ describe("the inbox", () => {
       await entry(page, "w1").waitFor();
       const shapes = await page.locator("#rows .row").evaluateAll(rows => rows.map(row => {
         const top = row.getBoundingClientRect().top;
-        return JSON.stringify([row.offsetHeight, ...[".row-top", ".row-state", ".row-foot"].map(line => {
+        return JSON.stringify([row.offsetHeight, ...[".row-top", ".row-title", ".row-state"].map(line => {
           const box = row.querySelector(line).getBoundingClientRect();
           return [Math.round(box.top - top), Math.round(box.height)];
         }), row.scrollWidth <= row.clientWidth, row.querySelector(".row-state").textContent !== ""]);
       }));
-      assert.ok(shapes.length > 18);
+      assert.ok(shapes.length > 17);
       assert.equal(new Set(shapes).size, 1, [...new Set(shapes)].join("\n"));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing is wider than the screen");
       assertNoErrors();
@@ -40,12 +40,12 @@ describe("the inbox", () => {
 
   it("moves nothing in an entry when its tool changes", async t => {
     const {page, relay, assertNoErrors} = await open(t);
-    const places = () => entry(page, "working").evaluate(row => [".row-title", ".row-time", ".row-state", ".row-project"]
+    const places = () => entry(page, "working").evaluate(row => [".row-title", ".row-time", ".row-state"]
       .map(part => { const {x, y, width} = row.querySelector(part).getBoundingClientRect(); return [x, y, width]; }));
     const before = await places();
     for (const activity of ["Edit", null, "Grep"]) {
       relay.pushRowChange("working", {activity, last_time: Date.now() / 1000});
-      await entry(page, "working").locator(".row-doing", {hasText: activity || "thinking"}).waitFor();
+      await entry(page, "working").locator(".row-why", {hasText: activity || "thinking"}).waitFor();
       assert.deepEqual(await places(), before);
     }
     assertNoErrors();
@@ -59,7 +59,7 @@ describe("the inbox", () => {
       await page.keyboard.press("ArrowDown");
       seen.push(await page.evaluate(() => document.activeElement.closest(".row")?.dataset.id));
     }
-    assert.deepEqual(seen, ["unstarted", "working", "thinking"]);
+    assert.deepEqual(seen, ["unstarted", "talk", "working"]);
     assertNoErrors();
   });
 
@@ -67,14 +67,14 @@ describe("the inbox", () => {
     const {page, relay, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT, hasTouch: true});
     const unread = page.locator("#rows .row.unread");
     assert.deepEqual(await unread.evaluateAll(rows => rows.map(row => row.dataset.id)), ["talk"]);
-    assert.equal(await page.textContent("#unread"), "1 unread");
+    assert.equal(await page.textContent("#needs"), "5 need you");
     await entry(page, "talk").locator(".row-body").tap();
     await page.locator("#events .message").first().waitFor();
     relay.pushEvent("talk", [{type: "delta", text: "More."}, {type: "done"}], {seq: 9});   // another turn, in front of the reader
     relay.pushRowChange("talk", {done_seq: 9});
     await page.tap("#back");
     await page.waitForFunction(() => !document.querySelector(".row.unread"));
-    assert.equal(await page.textContent("#unread"), "");
+    assert.equal(await page.textContent("#needs"), "4 need you");
     relay.pushRowChange("greek", {done_seq: 5});
     await entry(page, "greek").and(unread).waitFor();
     assert.doesNotMatch(await page.textContent("#settle-finished"), /Settle 7/, "an unread one is not swept");
@@ -85,6 +85,33 @@ describe("the inbox", () => {
     await page.getByRole("button", {name: "Mark unread"}).tap();
     await page.reload();
     await entry(page, "greek").and(unread).waitFor();
+    assertNoErrors();
+  });
+
+  it("shows one project alone, and all again", async t => {
+    const {page, relay, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT, hasTouch: true});
+    const names = () => page.locator("#project-bar .project").evaluateAll(all => all.map(node => [node.dataset.project, node.getAttribute("aria-pressed")]));
+    const long = "a-project-with-a-very-long-directory-name-indeed";
+    assert.deepEqual(await names(), [["", "true"], [long, "false"], ["server", "false"]]);
+    await page.locator(`.project[data-project="${long}"]`).tap();
+    await page.waitForFunction(() => document.querySelectorAll("#rows .row").length === 1);
+    assert.equal(await page.textContent("#needs"), "5 need you", "it still says what waits elsewhere");
+    relay.pushRowChange("long", {key: "settled"});
+    await entry(page, "talk").waitFor();   // its last session left: all show again
+    assert.equal(await page.locator("#project-bar").isVisible(), false);
+    assertNoErrors();
+  });
+
+  it("goes from one session that needs you to the next, and back to the inbox", async t => {
+    const {page, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT, hasTouch: true});
+    await entry(page, "talk").locator(".row-body").tap();
+    await page.locator("#next-count", {hasText: /^4$/}).waitFor();
+    await page.tap("#next");
+    await page.locator("#title", {hasText: "Deploy the site"}).waitFor();
+    await page.tap("#next");
+    await page.locator("#title", {hasText: "Name the release"}).waitFor();
+    await page.tap("#back");
+    await page.waitForSelector('body[data-view="list"]');
     assertNoErrors();
   });
 

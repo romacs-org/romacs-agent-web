@@ -17,7 +17,7 @@ import {pasteText} from "./clipboard.js";
 
 import {cached, save} from "./cache.js";
 import {connect, uuid} from "./protocol.js";
-import {stateOf, isSettled, indexRows} from "./list.js";
+import {stateOf, isSettled, indexRows, needsYou} from "./list.js";
 import {Chat} from "./chat.js";
 import {buildAnswerPayload, pendingView} from "./pending.js";
 import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from "./models.js";
@@ -150,6 +150,7 @@ phone.addEventListener("change", drawList);
 document.addEventListener("visibilitychange", drawList);
 let frame = null;
 function drawList() {
+  drawNext();
   if (frame != null || document.hidden || (phone.matches && document.body.dataset.view !== "list")) return;
   frame = requestAnimationFrame(() => {
     frame = null;
@@ -163,6 +164,23 @@ const PACE = 500;
 let pace = 0, pacedAt = 0;
 function drawPaced() {
   pace ||= setTimeout(() => { pace = 0; pacedAt = Date.now(); drawList(); }, Math.max(0, pacedAt + PACE - Date.now()));
+}
+
+// From one session that needs you to the next, without the inbox between.
+let next = null;
+function drawNext() {
+  const waiting = open ? needsYou(rows.values(), isUnread).filter(row => row.id !== open.id) : [];
+  next = waiting[0];
+  $("next").hidden = !next;
+  $("next-count").textContent = waiting.length || "";
+  $("next").title = next ? `Next that needs you: ${titleOf(next)}` : "";
+}
+
+// In the place of this one, so that back still leads to the inbox.
+function visitNext() {
+  if (!next) return;
+  window.history.replaceState({...window.history.state, id: next.id}, "");
+  follow(next.id);
 }
 
 function errorBox(headline, detail, onRetry) {
@@ -858,6 +876,7 @@ $("message").onkeydown = event => {
   if (!event.defaultPrevented && !event.isComposing && event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }
 };
 $("new").onclick = () => newSession();
+$("next").onclick = visitNext;
 $("settled").onclick = toggleSettled;
 $("settle-finished").onclick = settleFinished;
 $("row-sheet-cancel").onclick = () => { $("row-sheet").close(); };

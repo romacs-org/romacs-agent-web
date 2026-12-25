@@ -24,25 +24,28 @@ const ownState = row => {
   return activity ? `${stateOf(row)[0]}: ${activity}` : stateOf(row)[0];
 };
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-// Its state in full.  A folded thread's question would show nowhere else.
+// Its state in full.
 export const statusOf = (row, asking = 0) =>
   asking ? `${plural(asking, "thread needs", "threads need")} you · ${ownState(row)}` : ownState(row);
 
-// Over, what it last said; under way, what it is after; else what it runs on.
+// Over or stopped to ask, what it last said; under way, what it is after;
+// else what it runs on.  Why it needs you stands beside its project.
 export function aboutOf(row, asking = 0) {
   const reply = plain(row.reply);
-  if (asking || kindOf(row) === "you") return statusOf(row, asking);
+  if (asking || row.key === "approval") return statusOf(row, asking);
   if (kindOf(row) === "failed") return reply || statusOf(row);
   const objective = plain(row.objective), after = objective === titleOf(row) ? "" : objective;
-  return (OVER.has(row.key) && reply) || after || reply
+  return ((OVER.has(row.key) || row.key === "question") && reply) || after || reply
     || [row.harness || row.provider, row.model].filter(Boolean).join(" · ") || stateOf(row)[0];
 }
 
-// What goes on now, in a word or two, or nothing when its mark says it all.
-export function doingOf(row, workers = 0) {
-  if (workers) return plural(workers, "worker", "workers");
+// Why it needs you, or what goes on now: a word or two, or nothing.
+export function whyOf(row, {asking = 0, unread = false} = {}) {
+  if (asking || kindOf(row) === "you") return row.key === "approval" && !asking ? "approve" : "asks you";
+  if (kindOf(row) === "failed") return row.key === "unstarted" ? "never started" : "failed";
+  if (unread) return "replied";
   if (row.key === "working") return activityOf(row) || "thinking";
   if (row.queued) return `${row.queued} queued`;
   return ["waiting", "queued", "limited", "watching"].includes(row.key) ? row.key : "";

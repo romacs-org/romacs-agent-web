@@ -123,6 +123,14 @@ textarea, input { caret-color: var(--cursor); }
 .brand-mark.big { width: 3.5rem; height: 3.5rem; border-radius: 0.875rem; }
 .brand-mark.draft-mark { width: 3rem; height: 3rem; border-radius: 0.75rem; margin: 0 auto; }
 
+/* A colour of its own for each agent or project */
+[data-hue="0"] { --hue: #23a9a7; }
+[data-hue="1"] { --hue: #4a9bdc; }
+[data-hue="2"] { --hue: #9d8ee0; }
+[data-hue="3"] { --hue: #cb7cba; }
+[data-hue="4"] { --hue: #7fa650; }
+[data-hue="5"] { --hue: #c98d73; }
+
 /* A state's mark: its shape says it, too */
 /* Its glyphs are wider than a letter, and not all alike. */
 .dot { flex: none; width: 2ch; text-align: center; color: var(--shadow); }

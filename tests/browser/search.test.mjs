@@ -38,7 +38,7 @@ describe("board search", () => {
     assert.deepEqual(await titles(page), ["Release checklist"]);
     assert.equal(await page.getAttribute("body", "data-view"), "list");
     await page.keyboard.press("Control+g");
-    await page.waitForFunction(() => document.querySelectorAll("#rows .row").length === 2);
+    await page.waitForFunction(() => document.querySelectorAll("#rows .row").length === 3);
     assert.equal(await page.inputValue("#query"), "");
 
     await page.keyboard.press("Control+s");

@@ -1,9 +1,10 @@
-// The inbox: draws what list.js sorted.  Every entry has one shape: what it
-// is and since when, what it says, where it is and what it does now.
+// The inbox: draws what list.js sorted.  Every entry has one shape: where
+// it belongs, why it needs you and since when; what it is; what it says.
 
 import {$, el} from "./dom.js";
 import {PAGE, kindOf, isSettled, buildListView} from "./list.js";
-import {aboutOf, doingOf, statusOf, timeOf, titleOf} from "./entry.js";
+import {aboutOf, plural, statusOf, timeOf, titleOf, whyOf} from "./entry.js";
+import {hueOf} from "./hues.js";
 import {swipeable} from "./swipe.js";
 
 // A session's mark: its state as a glyph and a colour, both the stylesheet's.
@@ -33,9 +34,9 @@ function settleButton(row, settle) {
 }
 
 function foldButton(row, kids, unfolded, fold) {
-  const toggle = el("button", "count", `${kids} ${unfolded ? "▾" : "▸"}`);
+  const toggle = el("button", "count", `${plural(kids, "worker", "workers")} ${unfolded ? "▾" : "▸"}`);
   toggle.setAttribute("aria-expanded", String(unfolded));
-  toggle.setAttribute("aria-label", `${unfolded ? "Hide" : "Show"} ${kids} thread${kids === 1 ? "" : "s"}`);
+  toggle.setAttribute("aria-label", `${unfolded ? "Hide" : "Show"} ${plural(kids, "worker", "workers")}`);
   toggle.onclick = event => {
     event.stopPropagation();
     fold(row.id, !unfolded);
@@ -45,11 +46,11 @@ function foldButton(row, kids, unfolded, fold) {
 
 function headingNode({heading, count}) {
   const node = el("h3", "section");
-  node.append(heading, el("span", "held", String(count)));
+  node.append(heading, el("span", "held", count ? String(count) : ""));
   return node;
 }
 
-function rowNode({row, project, projectLabel, depth, kidCount, asking, workers, unfolded, context, current, pinned, unread},
+function rowNode({row, project, projectLabel, depth, kidCount, asking, unfolded, context, current, pinned, unread},
                  {visit, settle, rowActions, fold}) {
   const node = el("div", depth ? "row child" : "row");
   const kind = asking ? "you" : kindOf(row), title = titleOf(row), status = statusOf(row, asking);
@@ -57,15 +58,15 @@ function rowNode({row, project, projectLabel, depth, kidCount, asking, workers, 
   node.style.setProperty("--depth", Math.min(depth, 3));
   if (current) node.setAttribute("aria-current", "true");
   if (unread) node.classList.add("unread");
+  if (kind === "you" || kind === "failed" || unread) node.dataset.needs = kind === "you" || kind === "failed" ? kind : "reply";
   if (context) node.classList.add("context");
   node.title = `${title} · ${project} · ${status}`;
 
-  const body = el("button", "row-body"), top = el("span", "row-top"), foot = el("span", "row-foot");
+  const body = el("button", "row-body"), top = el("span", "row-top"), where = el("span", "row-project", projectLabel);
+  where.dataset.hue = hueOf(projectLabel);
   if (pinned) top.append(el("span", "pin", "📌"));
-  top.append(el("span", "row-title", title), el("span", "row-time", timeOf(row)));
-  foot.append(el("span", "row-project", projectLabel), el("span", "row-doing", doingOf(row, workers)));
-  body.append(top, el("span", "row-state", aboutOf(row, asking)), foot);
-  if (unread) body.append(el("span", "visually-hidden", "Unread"));
+  top.append(where, el("span", "row-why", whyOf(row, {asking, unread})), el("span", "row-time", timeOf(row)));
+  body.append(top, el("span", "row-title", title), el("span", "row-state", aboutOf(row, asking)));
 
   node.append(dot(row, kind), body);
   if (kidCount && !context) node.append(foldButton(row, kidCount, unfolded, fold));
@@ -77,13 +78,35 @@ function rowNode({row, project, projectLabel, depth, kidCount, asking, workers, 
   return swipeable(node, {label: on ? "Settle" : "Bring back", act: () => settle(row.id, on), hold: showActions});
 }
 
-function drawControls({unread, activeCount, finished, settledCount}, {query, settledView, ready}) {
+function drawControls({needs, activeCount, finished, settledCount}, {query, settledView, ready}) {
   $("list-label").textContent = query ? `${activeCount} match${activeCount === 1 ? "" : "es"}` : settledView ? "Settled" : "Inbox";
-  $("unread").textContent = settledView || query || !unread ? "" : `${unread} unread`;
+  $("needs").textContent = needs ? `${needs} need${needs === 1 ? "s" : ""} you` : "";
   $("settled").textContent = settledView ? "‹ Inbox" : `Settled ${settledCount}`;
   $("settled").hidden = !settledView && !settledCount;
   $("settle-finished").textContent = `Settle ${finished.length}`;
   $("settle-finished").hidden = !finished.length || !ready;
+}
+
+// Where you are needed: a tap shows one project alone, another all again.
+function drawProjects({projects, project}, choose) {
+  const bar = $("project-bar"), all = {name: null, needs: 0};
+  const said = JSON.stringify([projects, project]);
+  bar.hidden = projects.length < 2;
+  if (bar.dataset.said === said) return;
+  bar.dataset.said = said;
+  const focused = bar.contains(document.activeElement) && document.activeElement.dataset.project;
+  bar.replaceChildren(...[all, ...projects].map(({name, needs}) => {
+    const button = el("button", "project");
+    button.append(el("span", "name", name ?? "All"));
+    button.type = "button";
+    button.dataset.project = name ?? "";
+    button.setAttribute("aria-pressed", String(name === project));
+    if (name) button.dataset.hue = hueOf(name);
+    if (needs) button.append(el("span", "needs", String(needs)));
+    button.onclick = () => choose(name === project ? null : name);
+    return button;
+  }));
+  if (focused != null && focused !== false) [...bar.children].find(({dataset}) => dataset.project === focused)?.focus();
 }
 
 function emptyMessage({query, settledView}, settledCount) {
@@ -141,7 +164,7 @@ export function makeInbox(root, {visit, settle, rowActions, redraw, isPinned, is
   let visible = new Map();
   // How far each list is shown: a search's from its first page again.
   const limits = new Map();
-  let searched = "", listed;
+  let searched = "", listed, only = null;   // ONLY: the one project shown
   const more = el("button", "btn show-more");
   let reveal = null;   // the place of the first row "Show more" adds
   more.onclick = () => { reveal = visible.size; limits.set(listed, limits.get(listed) + PAGE); redraw(); };
@@ -163,11 +186,12 @@ export function makeInbox(root, {visit, settle, rowActions, redraw, isPinned, is
     searched = query;
     listed = query ? "search" : settledView;
     if (!limits.has(listed)) limits.set(listed, query ? SEARCH_PAGE : PAGE);
-    const view = buildListView(index, {query, settledView, isPinned, isOpen, isUnread, limit: limits.get(listed)});
+    const view = buildListView(index, {query, settledView, only, isPinned, isOpen, isUnread, limit: limits.get(listed)});
+    if (!query && !settledView) only = view.project;
     const next = new Map();
     for (const entry of view.items) {
       const {id, row} = entry;
-      const item = row ? {...entry, current: id === current, pinned: isPinned("session", id), unread: isUnread(row)} : entry;
+      const item = row ? {...entry, current: id === current, pinned: isPinned("session", id)} : entry;
       const old = visible.get(id);
       next.set(id, reusable(old, item) ? old : {item, node: row ? rowNode(item, actions) : headingNode(item)});
     }
@@ -181,6 +205,7 @@ export function makeInbox(root, {visit, settle, rowActions, redraw, isPinned, is
     if (reveal != null) focusRow(rowNear([...next.values()], reveal));
     reveal = null;
     drawControls(view, options);
+    drawProjects(view, name => { only = name; root.scrollTop = 0; redraw(); });
     return view.finished;
   }
   return {render, refreshTimes};

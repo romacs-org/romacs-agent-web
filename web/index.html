@@ -30,6 +30,7 @@
 <link rel="modulepreload" href="/draft.js">
 <link rel="modulepreload" href="/drafts.js">
 <link rel="modulepreload" href="/entry.js">
+<link rel="modulepreload" href="/hues.js">
 <link rel="modulepreload" href="/images.js">
 <link rel="modulepreload" href="/inbox.js">
 <link rel="modulepreload" href="/list.js">
@@ -74,7 +75,7 @@
   <header class="header-line sidebar-head">
     <img class="brand-mark" src="/icon.svg" alt="">
     <h2 id="list-label" class="buffer-name">Inbox</h2>
-    <span id="unread" class="unread-count"></span>
+    <span id="needs" class="needs-count"></span>
     <span class="grow"></span>
     <button type="button" id="settle-finished" class="link" hidden></button>
     <button type="button" id="settled" class="link" hidden></button>
@@ -84,6 +85,7 @@
     <input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search" enterkeyhint="search" aria-keyshortcuts="/ Control+S">
     <label for="query" title="Search (/ or Ctrl+S)">/</label>
   </form>
+  <div id="project-bar" class="project-bar" role="group" aria-label="Projects" hidden></div>
   <nav id="rows" aria-label="Sessions"></nav>
   <footer class="mode-line">
     <button type="button" id="new" class="compose" title="New session"><svg><use href="#i-new"/></svg>New session</button>
@@ -100,6 +102,7 @@
       <p id="meta"></p>
     </div>
     <button type="button" id="narrow" class="narrow" aria-pressed="false" title="Narrow to messages between agents" hidden><svg aria-hidden="true"><use href="#i-mail"/></svg><span id="narrow-count"></span><span class="visually-hidden">messages between agents</span></button>
+    <button type="button" id="next" class="next" hidden>Next<span id="next-count" class="needs"></span></button>
   </header>
   <div id="narrowed" class="narrowed-line" hidden><span id="narrowed-count"></span><button type="button" id="widen" class="link">Widen</button></div>
   <div id="thread-status" role="status"></div>

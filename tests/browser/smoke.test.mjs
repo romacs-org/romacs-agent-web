@@ -64,7 +64,7 @@ describe("romacs-agent-web browser smoke tests", () => {
     relay.pushRowChange("sess-done", {key: "approval", title: "Check changes", last_time: Date.now() / 1000});
     await page.locator(".row-title", {hasText: "Check changes"}).waitFor();
     assert.ok(await before.evaluate(node => node === document.activeElement));
-    assert.deepEqual(await page.locator("#rows .row-title").allTextContents(), ["Check changes", "Audit routing"]);
+    assert.deepEqual(await page.locator("#rows .row-title").allTextContents(), ["Check changes", "Audit routing", "Verify fixtures"], "a worker that asks shows while folded");
 
     // Changing another row's path can change this row's label, too.
     relay.pushRowChange("sess-done", {cwd: "/work/alpha"});
@@ -132,12 +132,14 @@ describe("romacs-agent-web browser smoke tests", () => {
       assert.equal(await isVisible(page, ".empty-main"), true);
 
       const titles = await page.locator("#rows .row-title").allTextContents();
-      assert.deepEqual(titles, ["Audit routing", "Release checklist"]);
+      assert.deepEqual(titles, ["Audit routing", "Verify fixtures", "Release checklist"]);
       assert.equal(await page.locator("#settled").textContent(), "Settled 1");
-      assert.match((await page.locator("#rows .section").allTextContents()).join(" "), /^Needs you1 (Today|Yesterday)1$/);
+      assert.match((await page.locator("#rows .section").allTextContents()).join(" "), /^Needs you1 Done1$/);
       assert.match(await page.locator('.row[data-id="sess-claude"] .row-state').textContent(), /^1 thread needs you/);
 
-      // Child thread starts folded under Audit routing; toggle unfolds and refolds it.
+      // A worker shows folded only while it asks; the toggle unfolds and refolds the others.
+      relay.pushRowChange("sess-child", {key: "working"});
+      await page.locator('.row[data-id="sess-child"]').waitFor({state: "detached"});
       const fold = page.locator('.row[data-id="sess-claude"] .count');
       assert.equal(await fold.getAttribute("aria-expanded"), "false");
       await fold.click();

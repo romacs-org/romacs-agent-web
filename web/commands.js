@@ -27,6 +27,7 @@ export function initCommands({rows, visit, inbox, latest}) {
     if (view === "thread") {
       add("Rename session", click("title"));
       add("Jump to latest", latest);
+      if (!document.getElementById("next").hidden) add("Next that needs you", click("next"));
       const narrow = document.getElementById("narrow");
       if (!narrow.hidden) add(narrow.ariaPressed === "true" ? "Widen" : "Narrow to messages between agents", click("narrow"));
     }

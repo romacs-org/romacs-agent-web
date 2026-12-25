@@ -77,9 +77,15 @@ lists every module for preloading, so add new ones there.
 
 ## Inbox
 
-What needs you comes first, then pinned sessions, work under way, and the
-rest by day. A session is unread when a turn ended that neither Romacs nor
-this browser has shown, and it is no longer at work. Opening it reads it.
+**Needs you** comes first, as on the Romacs board: requests, then failures,
+then replies you have not read. Pinned sessions, work under way and what is
+done with follow. Each entry starts with its project, in that project's own
+colour, and says why it needs you. A worktree counts as its project. Tap a
+project above the list to see it alone. In a session, **Next** opens the next
+one that needs you.
+
+A reply is unread when a turn ended that neither Romacs nor this browser has
+shown, and the session is no longer at work. Opening it reads it.
 Hold an entry, or right-click it, to mark it, pin it or rename it. Swipe it
 left to settle it. **Settle** in the header settles what is finished and read.
 

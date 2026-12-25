@@ -273,7 +273,7 @@ describe("reading a conversation", () => {
     await page.tap("#back");
     await page.waitForFunction(top => Math.abs(scrollY - top) <= 2, top);
     await more.tap();
-    await page.waitForFunction(() => document.querySelectorAll("#rows .row").length === 132);
+    await page.waitForFunction(() => document.querySelectorAll("#rows .row").length === 133);
     assert.equal(await more.count(), 0);
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
     const end = await page.evaluate(() => scrollY);

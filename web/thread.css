@@ -47,10 +47,6 @@
 .message .quote { overflow: hidden; }
 .message.long .quote { cursor: pointer; }
 .message.long:not(.open) .quote { max-height: 6em; mask-image: linear-gradient(black 60%, transparent); }
-.message[data-hue="0"] { --hue: #23a9a7; }
-.message[data-hue="1"] { --hue: #4a9bdc; }
-.message[data-hue="2"] { --hue: #9d8ee0; }
-.message[data-hue="3"] { --hue: #cb7cba; }
 .message.incoming { margin: 0.375rem 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--hue); border-radius: 0 var(--r) var(--r) 0; background: var(--card); }
 .message.sent { margin: 0.25rem 0 0.25rem 2ch; padding: 0.5rem 0.75rem; border: 1px solid var(--card-muted-edge); border-radius: var(--r); color: var(--note); font-style: italic; }
 .message.sent .head { font-style: normal; }
@@ -74,6 +70,8 @@
 }
 .narrowed-line .link { color: var(--link); }
 .narrow { flex: none; display: inline-flex; align-items: center; gap: 0.75ch; min-width: 2.75rem; height: 2.75rem; padding: 0 0.375rem; color: var(--note); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.next { flex: none; display: inline-flex; align-items: center; gap: 0.75ch; height: 2.75rem; padding: 0 0.375rem; color: var(--note); font-size: 0.875rem; }
+.next:hover { color: var(--ink); }
 .narrow:hover, .narrow[aria-pressed="true"] { color: var(--accent); }
 
 /* Thinking */

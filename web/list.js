@@ -20,33 +20,46 @@ export const projectOf = row => (row.cwd || "~").replace(/\/+$/, "").replace(/^\
 const asks = row => kindOf(row) === "you";
 export const isFinished = (row, isPinned) => !isLive(row) && kindOf(row) !== "failed" && !isSettled(row) && !isPinned("session", row.id);
 
+// A worktree's directory is its project's: one kept inside it
+// (~/web/app/.claude/worktrees/x), or beside others (~/Worktrees/app/x).
+const homeOf = path => path.replace(/\/\.[^/]+\/worktrees\/.*$/, "");
+const worktreeOf = path => path.match(/(?:^|\/)worktrees\/([^/]+)/i)?.[1];
+
+// The name of each project: its directory's, with the one above it where two share it.
 export function projectLabels(rows) {
   // Thousands of rows share far fewer directories.
   const paths = new Set([...new Set(rows.map(row => row.cwd))].map(cwd => projectOf({cwd})));
+  const homes = new Set([...paths].map(homeOf).filter(path => !worktreeOf(path)));
   const bases = new Map();
-  for (const path of paths) {
-    const base = path.split("/").filter(Boolean).pop() || path;
+  for (const home of homes) {
+    const base = home.split("/").filter(Boolean).pop() || home;
     bases.set(base, (bases.get(base) || 0) + 1);
   }
   const labels = new Map();
   for (const path of paths) {
-    const parts = path.split("/").filter(Boolean);
-    const base = parts[parts.length - 1] || path;
-    const label = bases.get(base) > 1 && parts.length > 1 ? `${parts[parts.length - 2]}/${base}` : base;
-    labels.set(path, label);
+    const home = homeOf(path), parts = home.split("/").filter(Boolean);
+    const base = parts[parts.length - 1] || home;
+    labels.set(path, worktreeOf(home) ?? (bases.get(base) > 1 && parts.length > 1 ? `${parts[parts.length - 2]}/${base}` : base));
   }
   return labels;
 }
 
-// Where a session sorts, as mail does: what needs you, what is pinned, what
-// is under way, then the rest by when it last did something.
-const NEEDS = 0, PINNED = 1, WORKING = 2, REST = 3;
+// Where a session sorts, as on the Romacs board: what needs you (a request,
+// then a failure, then an end you have not read), what is pinned, what is
+// under way, and what is done with.
+const ASKS = 0, FAILED = 1, ENDED = 2, PINNED = 3, WORKING = 4, DONE = 5;
+const SECTIONS = ["Needs you", "Needs you", "Needs you", "Pinned", "Working", "Done"];
 
-function rankOf(row, {asking, live}, isPinned) {
+function needOf(row, isUnread, asking = 0) {
   const kind = kindOf(row);
-  if (asking.get(row.id) || kind === "you" || kind === "failed") return NEEDS;
+  return asking || kind === "you" ? ASKS : kind === "failed" ? FAILED : isUnread(row) ? ENDED : null;
+}
+
+function rankOf(row, {asking, live}, {isPinned, isUnread}) {
+  const need = needOf(row, isUnread, asking.get(row.id));
+  if (need != null) return need;
   if (isPinned("session", row.id)) return PINNED;
-  return isLive(row) || live.get(row.id) ? WORKING : REST;
+  return isLive(row) || live.get(row.id) ? WORKING : DONE;
 }
 
 // One at work writes all the time: placed by when its turn began, it stays.
@@ -58,15 +71,16 @@ function sorted(rows, rank) {
     .sort((a, b) => a.rank - b.rank || placeTime(b.row, b.rank) - placeTime(a.row, a.rank));
 }
 
-// When the days before NOW began, by the calendar: not all are as long.
-function daysOf(now) {
-  const start = back => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime() / 1000;
-  return [["Today", start(0)], ["Yesterday", start(1)], ["This week", start(6)]];
-}
-
-function sectionOf({row, rank}, days) {
-  if (rank !== REST) return ["Needs you", "Pinned", "Working"][rank];
-  return days.find(([, start]) => (row.last_time || 0) >= start)?.[0] ?? "Earlier";
+// The sessions that need you, the most urgent first: a thread that asks is
+// one itself.  Read from the rows alone, so a chat can ask at any change.
+export function needsYou(rows, isUnread) {
+  const found = [];
+  for (const row of rows) {
+    if (isSettled(row)) continue;
+    const need = needOf(row, isUnread);
+    if (need != null && (isRoot(row) || need === ASKS)) found.push(row);
+  }
+  return sorted(found, row => needOf(row, isUnread)).map(({row}) => row);
 }
 
 function indexChildren(all, rowsMap) {
@@ -124,55 +138,70 @@ function selectRoots({roots, live, texts}, {query, settledView}) {
   return settledView ? roots.filter(isSettled) : roots.filter(row => !isSettled(row) || live.get(row.id));
 }
 
-// ROW and, unfolded, the threads under it.  A settled one shows for what is
-// live below it, as context.
-function flatten(root, {index, folded, inbox, isOpen, rank}, out) {
+// ROW and, unfolded, the threads at work under it: those over are its own
+// chat's to list.  Folded, one that asks still shows, a tap from its answer.
+// A settled one shows for what is live below it, as context.
+function flatten(root, {index, folded, inbox, isOpen, isUnread, rank}, out) {
   const {children, live, asking, labels} = index;
   const seen = new Set();
   const visit = (row, depth, context) => {
     if (seen.has(row.id)) return;
     seen.add(row.id);
-    const all = folded ? [] : children.get(row.id) || [];
-    const kids = context ? all.filter(kid => isLive(kid) || live.get(kid.id)) : all;
+    const kids = folded ? [] : (children.get(row.id) || []).filter(kid => isLive(kid) || live.get(kid.id));
     const unfolded = kids.length > 0 && (context || isOpen(row));
+    const shown = unfolded ? kids : kids.filter(kid => asks(kid) || asking.get(kid.id));
     const project = projectOf(row);
     out.push({
       id: row.id, row, project, projectLabel: labels.get(project) || project, depth, kidCount: kids.length,
-      asking: asking.get(row.id) || 0, workers: live.get(row.id) || 0, unfolded, context,
+      asking: asking.get(row.id) || 0, unread: isUnread(row), unfolded, context,
     });
-    if (unfolded) for (const kid of sorted(kids, rank)) visit(kid.row, depth + 1, context && !isLive(kid.row));
+    for (const kid of sorted(shown, rank)) visit(kid.row, depth + 1, context && !isLive(kid.row));
   };
   visit(root, 0, inbox && isSettled(root));
+}
+
+// The projects of ENTRIES by name, and how many of each need you.
+function projectsOf(entries, label) {
+  const needs = new Map();
+  for (const {row, rank} of entries) {
+    const name = label(row);
+    needs.set(name, (needs.get(name) || 0) + (rank <= ENDED));
+  }
+  return [...needs].map(([name, count]) => ({name, needs: count})).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // Rows drawn at first, and by each "Show more".
 export const PAGE = 100;
 
 // The entries to draw, in order.  Only the inbox itself has headings, items
-// with a `heading' and how many sessions it holds.
+// with a `heading' and how many sessions it holds; ONLY narrows it to a project.
 export function buildListView(index, {
-  query = "", settledView = false, isPinned = () => false, isOpen = () => false, isUnread = () => false,
-  limit = PAGE, now = new Date(),
+  query = "", settledView = false, only = null, isPinned = () => false, isOpen = () => false, isUnread = () => false,
+  limit = PAGE,
 } = {}) {
   const folded = Boolean(query), inbox = !folded && !settledView;
-  const rank = row => rankOf(row, index, isPinned);
-  const matched = sorted(selectRoots(index, {query, settledView}), rank);
-  const days = daysOf(now);
-  const section = inbox ? entry => sectionOf(entry, days) : () => null;
+  const rank = row => rankOf(row, index, {isPinned, isUnread});
+  const label = row => index.labels.get(projectOf(row));
+  const found = sorted(selectRoots(index, {query, settledView}), rank);
+  const projects = inbox ? projectsOf(found, label) : [];
+  const project = projects.some(({name}) => name === only) ? only : null;
+  const matched = project ? found.filter(({row}) => label(row) === project) : found;
   const held = new Map();
-  if (inbox) for (const entry of matched) held.set(section(entry), (held.get(section(entry)) || 0) + 1);
+  for (const {rank} of matched) held.set(SECTIONS[rank], (held.get(SECTIONS[rank]) || 0) + 1);
+  const needs = held.get("Needs you") || 0;
 
   const items = [], selected = matched.slice(0, limit);
   let heading = null;
+  if (inbox && matched.length && !needs) items.push({id: "# none", heading: "Nothing needs you", count: 0});
   for (const entry of selected) {
-    const name = section(entry);
-    if (name !== heading) items.push({id: `# ${name}`, heading: name, count: held.get(name)});
+    const name = SECTIONS[entry.rank];
+    if (inbox && name !== heading) items.push({id: `# ${name}`, heading: name, count: held.get(name)});
     heading = name;
-    flatten(entry.row, {index, folded, inbox, isOpen, rank}, items);
+    flatten(entry.row, {index, folded, inbox, isOpen, isUnread, rank}, items);
   }
   return {
-    items,
-    unread: matched.filter(({row}) => isUnread(row)).length,
+    items, projects, project,
+    needs: projects.reduce((sum, {needs}) => sum + needs, 0),
     activeCount: matched.length,
     more: matched.length - selected.length,
     finished: inbox ? selected.map(({row}) => row)
