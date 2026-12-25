@@ -430,15 +430,8 @@ function redraw() {
   renderActivity(open, rows);
 }
 
-// The open session's project, as the inbox names it.  Reading every directory
-// again is for another session or another list, not for each event.
-let place = null;
-function placeOf(row) {
-  if (place?.cwd !== row.cwd || place.count !== rows.size) {
-    place = {cwd: row.cwd, count: rows.size, name: projectLabels([...rows.values(), row]).get(projectOf(row))};
-  }
-  return place.name;
-}
+// The open session's project, as the inbox names it.
+const placeOf = row => projectLabels([...rows.values(), row]).get(projectOf(row));
 
 function drawMeta() {
   const row = open && (open.row || rows.get(open.id));
@@ -708,7 +701,8 @@ function drawModel() {
   const chip = $("model");
   chip.hidden = !row;
   if (!row) return;
-  const parts = [el("span", "provider", providerOf(row) || "default"), el("span", "name", modelLabel(row.provider, row.model))];
+  const parts = [el("span", "name", modelLabel(row.provider, row.model))];
+  if (providerOf(row)) parts.unshift(el("span", "provider", providerOf(row)));
   if (row.effort) parts.push(el("span", "effort", row.effort));
   parts.push(el("span", "caret", "▾"));
   chip.replaceChildren(...parts);
@@ -931,4 +925,4 @@ initSearch({field: $("query"), list: $("rows"), paint: paintList,
   search(text) { query = text.trim(); drawList(); }});
 
 drawList();
-initCommands({rows, visit, isUnread, inbox: toInbox, latest: toEnd});
+initCommands({rows, visit, isUnread, current: () => open?.id, inbox: toInbox, latest: toEnd});

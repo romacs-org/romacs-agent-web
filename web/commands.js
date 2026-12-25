@@ -2,7 +2,7 @@ import {kindOf, needsYou, projectLabels, projectOf, stateOf} from "./list.js";
 import {titleOf, whyOf} from "./entry.js";
 import {el} from "./dom.js";
 
-export function initCommands({rows, visit, isUnread, inbox, latest}) {
+export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
   const dialog = document.getElementById("commands");
   const input = dialog.querySelector("input");
   const list = dialog.querySelector("ul");
@@ -15,7 +15,7 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
     const add = (name, run, {project = "", why = "", also = "", needs = null, onPage = false} = {}) =>
       items.push({name, run, project, why, needs, onPage, text: `${name} ${project} ${why} ${also}`.toLowerCase()});
     const onPage = {onPage: true};
-    const click = id => () => document.getElementById(id).click();
+    const click = id => () => document.getElementById(id)?.click();   // it may have left since
     if (view !== "draft") add("New session", click("new"), {onPage: document.getElementById("new").checkVisibility()});
     if (view !== "list") {
       const prefix = view === "draft" ? "draft-" : "";
@@ -40,7 +40,9 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
     const all = [...rows.values()], labels = projectLabels(all), waiting = new Set(needsYou(all, isUnread));
     const recent = all.filter(row => !waiting.has(row)).sort((a, b) => b.last_time - a.last_time);
     const paths = new Map();   // thousands of sessions share far fewer directories
+    const here = view === "thread" && current();
     for (const row of [...waiting, ...recent]) {
+      if (row.id === here) continue;
       if (!paths.has(row.cwd)) paths.set(row.cwd, projectOf(row));
       const path = paths.get(row.cwd), needs = waiting.has(row), state = stateOf(row)[0];
       const why = row.key !== "working" && whyOf(row, {unread: isUnread(row)}) || state.toLowerCase();

@@ -545,7 +545,11 @@ describe("romacs-agent-web browser smoke tests", () => {
 
     // Several: sent once each has an answer.
     ask("many", [name, {id: "q2", text: "Which hosts?", select: "many", free_text: false, options: [option("o1", "Forge"), option("o2", "Latchkey")]}]);
+    await page.fill("#message", "A draft");
     await page.fill("#pending .q-free", "Zenith");
+    await page.press("#pending .q-free", "Enter");
+    assert.equal(await page.inputValue("#message"), "A draft");
+    assert.equal(relay.calls("agents/send").length, 0);
     await page.click("#pending .option:has-text('Halcyon')");
     assert.equal(await page.inputValue("#pending .q-free"), "");
     assert.equal(await page.locator("#pending .allow").isDisabled(), true);
@@ -590,6 +594,8 @@ describe("romacs-agent-web browser smoke tests", () => {
     await page.waitForSelector('body[data-view="thread"]');
     assert.equal(await isVisible(page, "#commands"), false);
     await page.keyboard.press("Alt+x");
+    await page.fill("#command-query", "release beta");
+    assert.equal(await page.locator("#commands li").count(), 0, "it is already open");
     await page.fill("#command-query", "focus composer");
     await page.keyboard.press("Enter");
     assert.equal(await page.evaluate(() => document.activeElement.id), "message");

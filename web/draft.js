@@ -4,7 +4,7 @@ import {composerTray, messageParts} from "./attachments.js";
 
 import {cached, save} from "./cache.js";
 import {fillProviders, fillModels, fillEfforts, linkPickers, modelLabel} from "./models.js";
-import {projectOf} from "./list.js";
+import {projectLabels, projectOf} from "./list.js";
 import {readDraft, writeDraft, clearDraft, readChoice, writeChoice} from "./drafts.js";
 
 const home = path => path.replace(/^\/home\/[^/]+/, "~");
@@ -33,11 +33,10 @@ export function makeDraft({client, rows, isPinned, notice, composerCompletion, s
   const choose = next => { invalidate(); choice = choiceOf(next); writeChoice(choice); };
   const pinned = project => isPinned("project", projectOf(project));
 
-  // Its directory's name, with the one above it where another shares it.
+  // Its project as the inbox names it, and which worktree of it.
   function labelOf(cwd) {
-    const name = nameOf(cwd), known = [...projects, ...rows.values()];
-    const shared = known.some(other => other.cwd && other.cwd !== cwd && nameOf(other.cwd) === name);
-    return shared ? cwd.split("/").filter(Boolean).slice(-2).join("/") : name;
+    const name = nameOf(cwd), label = projectLabels([...projects, ...rows.values(), {cwd}]).get(projectOf({cwd}));
+    return label.split("/").pop() === name ? label : `${label}/${name}`;
   }
 
   function drawProject() {

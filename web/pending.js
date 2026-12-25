@@ -80,21 +80,21 @@ const MARKS = {one: ["○", "●"], many: ["☐", "☑"]};
 function questionNode(question, entry, submit) {
   const box = el("div", "question");
   const text = el("div", "q-text");
-  if (question.header) text.append(el("span", "q-header", question.header), " ");
+  if (question.header) text.append(el("span", "q-header", `${question.header} · `));
   text.append(question.text);
   box.append(text);
-  const marks = MARKS[question.select === "many" ? "many" : "one"];
+  const marks = MARKS[question.select === "many" ? "many" : "one"], atOnce = answersAtOnce(entry.request.questions);
   const options = (question.options || []).map(option => {
     const button = el("button", "option");
     const words = el("span", null, option.label);
     if (option.description) words.append(el("small", null, option.description));
     const mark = el("span", "mark");
-    button.append(mark, words);
+    button.append(...(atOnce ? [words, el("span", "go", "›")] : [mark, words]));
     button.onclick = () => {
       if (entry.busy) return;
       entry.answers = toggleAnswerOption(entry.answers, question, option.id);
       changed();
-      if (answersAtOnce(entry.request.questions)) submit(entry, {decision: "allow"});
+      if (atOnce) submit(entry, {decision: "allow"});
     };
     box.append(button);
     return {id: option.id, button, mark};
@@ -108,11 +108,14 @@ function questionNode(question, entry, submit) {
       changed();
     };
     input.onkeydown = event => {
-      if (event.key !== "Enter" || event.isComposing || !isAnswered(entry.request.questions, entry.answers)) return;
-      event.preventDefault();
-      submit(entry, {decision: "allow"});
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();   // the page's form is the composer's: it would send the draft
+      if (isAnswered(entry.request.questions, entry.answers)) submit(entry, {decision: "allow"});
     };
-    box.append(input);
+    const own = el("div", "q-own");
+    own.append(input);
+    if (atOnce) own.append(entry.actionsNode);
+    box.append(own);
   }
   function changed() {
     const answer = entry.answers[question.id];
@@ -147,6 +150,7 @@ function renderActions(entry, submit) {
 
 function mountEntry(request, submit) {
   const node = el("div", "ask");
+  node.dataset.kind = request.kind;
   node.append(el("div", "ask-head", pendingHeadline(request)));
   if (request.tool?.reason) node.append(el("div", "ask-reason", request.tool.reason));
   if (request.plan) node.append(el("pre", "ask-plan", formatPlan(request.plan)));
@@ -161,9 +165,10 @@ function mountEntry(request, submit) {
   };
   const questions = (request.questions || []).map(question => questionNode(question, entry, submit));
   node.append(...questions.map(({box}) => box));
-  renderActions(entry, submit);
+  if (!actionsNode.parentNode) node.append(actionsNode);
   for (const {changed} of questions) changed();
-  node.append(actionsNode);
+  renderActions(entry, submit);
+  if (request.answering) setDisabled(node, true);
   return entry;
 }
 

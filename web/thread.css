@@ -175,18 +175,28 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 .q-text + .option { border-radius: var(--r) var(--r) 0 0; }
 .option:not(:has(+ .option)) { border-radius: 0 0 var(--r) var(--r); }
 .q-text + .option:not(:has(+ .option)) { border-radius: var(--r); }
+.option > span:not(.mark, .go) { flex: 1; min-width: 0; }
+.option .go { flex: none; align-self: center; color: var(--needs); }
 .option .mark { flex: none; width: 2ch; text-align: center; color: var(--needs); }
 .option small { display: block; font-size: 0.875rem; line-height: 1.4; color: var(--note); }
-.option:hover, .option[aria-pressed="true"] { background: var(--card-user); }
-.option[aria-pressed="true"] > span:last-child { font-weight: 700; }
+.option[aria-pressed="true"] { background: var(--card-user); }
+@media (hover: hover) { .option:hover { background: var(--card-user); } }
+.option[aria-pressed="true"] > span { font-weight: 700; }
 .option small { font-weight: 400; }
-.q-free { width: 100%; min-height: 2.75rem; margin-top: 0.375rem; padding: 0.375rem 0.75rem; border: 1px solid var(--card-needs-edge); border-radius: var(--r); background: var(--bg); font-size: 1rem; }
+.q-own { display: flex; gap: 0.5rem; margin-top: 0.375rem; }
+.q-own .choices { flex: none; align-items: center; margin: 0; }
+.q-free { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.375rem 0.75rem; border: 1px solid var(--card-needs-edge); border-radius: var(--r); background: var(--bg); font-size: 1rem; }
 .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .choice { min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--card-needs-edge); border-radius: var(--r); background: var(--bg); font-size: 0.875rem; }
 .choice:hover { border-color: var(--card-selected-edge); }
 .choice.allow { border-color: var(--needs); background: var(--needs); color: #000; font-weight: 700; }
 .choice.allow ~ .choice.allow { background: var(--bg); color: var(--needs); font-weight: 400; }
-.choice:disabled { border-color: var(--card-needs-edge); background: none; color: var(--note); font-weight: 400; }
+.choice.allow:disabled { opacity: 1; border-color: var(--card-needs-edge); background: var(--card-needs); color: var(--note); font-weight: 400; }
+.choices:empty { display: none; }
+/* Taller than its room, it scrolls between what it is and its answers. */
+#pending > .ask > .choices { position: sticky; bottom: 0; margin-bottom: -0.625rem; padding-bottom: 0.625rem; background: var(--card-needs); }
+#pending > .ask > .choices::before { content: ""; position: absolute; inset: -0.5rem 0 auto; height: 0.5rem; background: linear-gradient(to top, var(--card-needs), transparent); pointer-events: none; }
+.ask[data-kind="question"] > .ask-head { position: sticky; top: 0; margin-top: -0.625rem; padding-block: 0.625rem 0.25rem; background: var(--card-needs); }
 .choice.deny { border-color: var(--card-failed-edge); color: var(--failed); }
 @media (max-width: 767px) { #pending > .ask > .choices .choice { flex: 1 1 auto; } }
 .queued { margin-bottom: 0.375rem; color: var(--note); font-size: 0.875rem; font-style: italic; white-space: pre-wrap; max-height: 4.5em; overflow: hidden; }
@@ -197,6 +207,7 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
   width: 100%; max-width: calc(var(--column) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) max(0.625rem, env(safe-area-inset-bottom));
 }
 #composer { display: flex; flex-direction: column; max-height: 70dvh; }
+#composer:has(.ask[data-kind="question"]) { max-height: 84dvh; }
 /* Romacs's floating composer: a rimmed card, lit while you write in it. */
 .composer-card { flex: none; border: 1px solid var(--rim); border-radius: 0.625rem; padding: 0 0.25rem 0 0.75rem; background: var(--card); }
 .composer-card:has(textarea:focus) { border-color: var(--accent); box-shadow: 0 0 0.75rem rgb(212 138 32 / 22%); }

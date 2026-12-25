@@ -185,7 +185,8 @@ body:not([data-view="draft"]) #draft { display: none; }
 #meta .dot { overflow: visible; }
 #meta .sep + .dot[data-kind="idle"] { display: none; }
 #meta .pending-count, .sep { flex: none; }
-#meta .place { flex: none; max-width: 20ch; color: var(--hue); }
+/* The borrowed "…" is a quarter wider than two letters: no gap after it. */
+#meta .place { flex: none; max-width: 20.25ch; color: var(--hue); }
 .sep { color: var(--shadow); }
 .parent { flex: 0 1 auto; min-width: 6ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--link); }
 .parent:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -193,8 +194,8 @@ body:not([data-view="draft"]) #draft { display: none; }
   #meta:has(.pending-count) .detail { display: none; }
 }
 @media (max-width: 359px) {
-  #meta .detail, #meta .dot[data-kind="done"] + span, #meta .place + .sep:has(+ .dot[data-kind="done"]) { display: none; }
-  #meta .place { max-width: 12ch; }
+  #meta .detail, #meta .dot[data-kind="done"] + span { display: none; }
+  #meta .place { max-width: 12.25ch; }
 }
 
 .draft-center {
