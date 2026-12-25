@@ -31,6 +31,41 @@ describe("reading a conversation", () => {
     return app;
   }
 
+  it("shows what an agent says between its tool calls, and folds the thought before it", async t => {
+    const {page, relay, assertNoErrors} = await phone(t);
+    await page.tap('.row[data-id="sess-done"] .row-body');
+    await page.locator("#events .entry.prompt").first().waitFor();
+    const think = text => relay.pushEvent("sess-done", [{type: "thinking", text}]);
+    think("Weigh the options.\n\n");
+    await page.locator("#events .thinking .body", {hasText: /^Weigh the options\.$/}).waitFor();
+    think("The parser drops ");
+    think("`nil`. I'll fix it.\n\n");
+    const said = page.locator("#events .thinking + .entry.text .body");
+    await said.getByText("The parser drops nil. I'll fix it.").waitFor();
+    assert.equal(await said.locator("code").textContent(), "nil");
+    assert.equal(await page.locator("#events .thinking .body").last().textContent(), "Weigh the options.");
+    // A thought alone stays folded.
+    relay.pushEvent("sess-done", [{type: "message-end"}, {type: "thinking", text: "Only a thought."}]);
+    await page.locator("#events .thinking .body", {hasText: "Only a thought."}).waitFor();
+    assert.equal(await page.locator("#events .thinking + .entry.text").count(), 1);
+    assertNoErrors();
+  });
+
+  it("says when no history came", async t => {
+    const fixture = createSampleFixture();
+    fixture.sessions.find(session => session.row.id === "sess-done").units = [];
+    const relay = new FakeRelay(fixture), handle = relay.handleRpc.bind(relay);
+    relay.handleRpc = (ws, msg) => {
+      if (msg.method !== "agents/session.open") return handle(ws, msg);
+      const send = ws.send.bind(ws);
+      handle({send: data => { const reply = JSON.parse(data); if (reply.result?.cursor) reply.result.cursor.seq = 40; send(JSON.stringify(reply)); }}, msg);
+    };
+    const {page, assertNoErrors} = await phone(t, relay);
+    await page.tap('.row[data-id="sess-done"] .row-body');
+    await page.locator("#events").getByText("Romacs sent no history for this session.").waitFor();
+    assertNoErrors();
+  });
+
   it("says a conversation is loading, and shows one error however often it is retried", async t => {
     const relay = new FakeRelay(), handle = relay.handleRpc.bind(relay), held = [];
     relay.handleRpc = (ws, msg) => {

@@ -253,7 +253,7 @@ export class Chat {
         if (!event.parent) this.round.push(entry);
       }
       this.put(entry, event);
-      const stream = {key, kind, entry, text: ""};
+      const stream = {key, kind, entry, text: "", nested: !!event.parent};
       this.stream = stream;
     }
     this.stream.text += event.text;
@@ -277,13 +277,29 @@ export class Chat {
   flushNow(stream, streaming = false) {
     this.dirty.delete(stream);
     const body = stream.entry.querySelector(".body");
-    if (stream.kind === "thinking") body.textContent = stream.text.trim();
+    if (stream.kind === "thinking") this.drawThinking(stream, body);
     else if (streaming) stream.cursor = updateMarkdown(body, stream.text, stream.cursor);
     else {
       // The final pass also mounts any media deferred while streaming.
       stream.cursor = undefined;
       body.replaceChildren(renderMarkdown(stream.text));
     }
+  }
+
+  // Claude Code gives what an agent says between tool calls as thinking too,
+  // the last paragraph of it: that one is shown whole, the thought before it folds.
+  drawThinking(stream, body) {
+    const text = stream.text.trim();
+    const cut = stream.nested ? -1 : text.lastIndexOf("\n\n");
+    body.textContent = cut < 0 ? text : text.slice(0, cut);
+    if (cut < 0) return;
+    stream.words = text.slice(cut).trim();
+    if (!stream.said) {
+      stream.said = el("div", "entry text");
+      stream.said.append(copyButton("reply", () => stream.words), el("div", "body markdown"));
+      stream.entry.after(stream.said);
+    }
+    stream.said.querySelector(".body").replaceChildren(renderMarkdown(stream.words));
   }
 
   tool(event) {
