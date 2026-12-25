@@ -130,6 +130,7 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 .copy:hover, .copy:focus-visible { color: var(--ink); }
 .copy svg { width: 0.9375rem; height: 0.9375rem; }
 .prompt-line .copy, .entry.text > .copy { float: right; margin: -0.375rem -0.5rem 0 0.5rem; }
+.entry.text > .copy { margin-right: 0.3125rem; }   /* under those in a card */
 
 /* Markdown, in the faces its mode has */
 .markdown > :first-child { margin-top: 0; }

@@ -3,6 +3,7 @@
 
 import {stateOf, kindOf} from "./list.js";
 import {rowsName} from "./rows.js";
+import {modelLabel} from "./models.js";
 
 const OVER = new Set(["completed", "settled", "idle", "ended", "detached", "history"]);
 
@@ -40,7 +41,7 @@ export function aboutOf(row, asking = 0) {
   if (row.key === "failed") return reply || statusOf(row);
   const objective = plain(row.objective), after = objective === titleOf(row) ? "" : objective;
   return (OVER.has(row.key) && reply) || after || reply
-    || [row.harness || row.provider, row.model].filter(Boolean).join(" · ") || stateOf(row)[0];
+    || [row.harness || row.provider, row.model && modelLabel(row.provider, row.model)].filter(Boolean).join(" · ") || stateOf(row)[0];
 }
 
 // Why it needs you, or what goes on now: a word or two, or nothing.

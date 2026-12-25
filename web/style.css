@@ -290,6 +290,7 @@ body[data-view]:not([data-view="list"]) :is(#notice, #connection) { bottom: auto
 /* The header's words stand over the column they are about. */
 @media (min-width: 768px) {
   .btn.quiet:not(.draft-project) { min-height: 1.75rem; }
+  .header-line { min-height: 3rem; }   /* one rule under both */
   .bar { padding-inline: max(var(--gutter), (100% - var(--column)) / 2); }
 }
 @media (min-width: 768px) {

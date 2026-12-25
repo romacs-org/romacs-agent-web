@@ -15,7 +15,7 @@
 #commands button { flex: none; width: 2.75rem; height: 100%; color: var(--note); font-size: 1.25rem; }
 /* As high whatever it holds: the prompt stays where it is while you type.
    No higher than the keyboard leaves room for, under the prompt; and it ends within a row, as more follow. */
-#commands ul { --row: 2.75rem; height: min(23rem, 48dvh, 100dvh - var(--keyboard) - var(--foot) - 3.75rem); margin: 0 0 0.375rem; padding: 0 0.375rem 1.25rem; overflow-y: auto; list-style: none; scroll-padding-bottom: 1.25rem; mask-image: linear-gradient(to top, transparent, #000 1.75rem); }
+#commands ul { --row: 2.75rem; height: min(25rem, 50dvh, 100dvh - var(--keyboard) - var(--foot) - 3.75rem); margin: 0 0 0.5rem; padding: 0 0.375rem 1rem; overflow-y: auto; list-style: none; scroll-padding-bottom: 1rem; mask-image: linear-gradient(to top, transparent, #000 1rem); }
 #commands li {
   display: flex; align-items: baseline; justify-content: space-between; gap: 2ch;
   height: var(--row); padding: 0.625rem 0.5rem; border-radius: var(--r); line-height: 1.5rem; white-space: nowrap; cursor: pointer;
@@ -26,9 +26,9 @@
 #commands small { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: var(--small); color: var(--note); }
 #commands :is(li:not(.session) + .session, .session + li:not(.session)) { position: relative; margin-top: 0.75rem; }
 #commands :is(li:not(.session) + .session, .session + li:not(.session))::before { content: ""; position: absolute; inset: -0.375rem 0.5rem auto; border-top: 1px solid var(--rule); }
-#commands small[data-needs] { color: var(--accent); }
-#commands small[data-needs="you"] { color: var(--needs); }
-#commands small[data-needs="failed"] { color: var(--failed); }
+#commands small b { font-weight: 400; color: var(--accent); }
+#commands small[data-needs="you"] b { color: var(--needs); }
+#commands small[data-needs="failed"] b { color: var(--failed); }
 #commands p { position: absolute; top: 3.75rem; left: 0.875rem; color: var(--note); }
 
 @media (min-width: 768px) {

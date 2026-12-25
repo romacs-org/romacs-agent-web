@@ -89,7 +89,7 @@ async function welcome(reply) {
     if (open) open.complete = false;
     list = {...list, status: "loading", revision: null, generation: reply.server.generation};
   }
-  loadProviders(client).then(() => { if (open) drawHeader(); else newChat.drawModel(); }).catch(() => {});
+  loadProviders(client).then(() => { drawList(); if (open) drawHeader(); else newChat.drawModel(); }).catch(() => {});
   watch();
   if (open) follow(open.id);
   else if (window.history.state?.id) follow(window.history.state.id);

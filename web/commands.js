@@ -12,8 +12,8 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
   function commands() {
     const view = document.body.dataset.view;
     const items = [];
-    const add = (name, run, {detail = "", also = "", needs = null, onPage = false} = {}) =>
-      items.push({name, run, detail, needs, onPage, text: `${name} ${detail} ${also}`.toLowerCase()});
+    const add = (name, run, {project = "", why = "", also = "", needs = null, onPage = false} = {}) =>
+      items.push({name, run, project, why, needs, onPage, text: `${name} ${project} ${why} ${also}`.toLowerCase()});
     const onPage = {onPage: true};
     const click = id => () => document.getElementById(id).click();
     if (view !== "draft") add("New session", click("new"), {onPage: document.getElementById("new").checkVisibility()});
@@ -40,9 +40,9 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
     const all = [...rows.values()], labels = projectLabels(all), waiting = new Set(needsYou(all, isUnread));
     const recent = all.filter(row => !waiting.has(row)).sort((a, b) => b.last_time - a.last_time);
     for (const row of [...waiting, ...recent]) {
-      const project = projectOf(row), needs = waiting.has(row), state = stateOf(row)[0];
+      const path = projectOf(row), needs = waiting.has(row), state = stateOf(row)[0];
       const why = needs && whyOf(row, {unread: isUnread(row)}) || state.toLowerCase();
-      add(titleOf(row), () => visit(row.id), {needs: needs && kindOf(row), detail: `${labels.get(project)} · ${why}`, also: `${project} · ${state}`});
+      add(titleOf(row), () => visit(row.id), {needs: needs && kindOf(row), project: labels.get(path), why, also: `${path} · ${state}`});
     }
     return items;
   }
@@ -78,18 +78,16 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
     dialog.querySelector(".of").textContent = words[0] ? `${found.length}/${all.length}` : String(found.length);
     input.setAttribute("aria-expanded", String(choices.length > 0));
     input.removeAttribute("aria-activedescendant");
-    list.replaceChildren(...choices.map(({name, detail, needs}, index) => {
+    list.replaceChildren(...choices.map(({name, project, why, needs}, index) => {
       const option = document.createElement("li");
       option.role = "option";
       option.id = "command-" + index;
       option.append(el("span", "", name));
       option.classList.toggle("session", needs != null);
-      if (needs == null) option.append(el("small", "", "command"));
-      if (detail) {
-        const about = el("small", "", detail);
-        if (needs) about.dataset.needs = needs;
-        option.append(about);
-      }
+      const about = el("small", "", project ? `${project} · ` : "command");
+      if (needs) about.dataset.needs = needs;
+      if (why) about.append(needs ? el("b", "", why) : why);
+      option.append(about);
       option.onclick = () => run(index);
       return option;
     }));

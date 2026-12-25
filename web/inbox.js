@@ -5,6 +5,7 @@ import {$, el} from "./dom.js";
 import {PAGE, kindOf, isSettled, buildListView} from "./list.js";
 import {aboutOf, plural, statusOf, timeOf, titleOf, whyOf} from "./entry.js";
 import {hueOf} from "./hues.js";
+import {modelLabel} from "./models.js";
 import {swipeable} from "./swipe.js";
 
 // A session's mark: its state as a glyph and a colour, both the stylesheet's.
@@ -199,7 +200,7 @@ export function makeInbox(root, {visit, settle, settleFinished, rowActions, redr
     const next = new Map();
     for (const entry of view.items) {
       const {id, row} = entry;
-      const item = row ? {...entry, current: id === current, pinned: isPinned("session", id)} : entry;
+      const item = row ? {...entry, current: id === current, pinned: isPinned("session", id), model: modelLabel(row.provider, row.model)} : entry;
       const old = visible.get(id);
       next.set(id, reusable(old, item) ? old : {item, node: row ? rowNode(item, actions) : headingNode(item, settleFinished)});
     }
