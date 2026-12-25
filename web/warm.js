@@ -1,6 +1,7 @@
 import {Session} from "./session.js";
 
-const stateOf = row => [row.done_seq, row.key, row.pending].join();
+// A turn that ended, or a question: what comes in between is soon read.
+const stateOf = row => [row.done_seq, row.pending].join();
 
 // Fetches the sessions likely to be opened next into RECENT, one at a time, so
 // that opening one draws it at once and asks only for its news.  CURRENT is the

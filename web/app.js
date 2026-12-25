@@ -154,10 +154,11 @@ function errorBox(headline, detail, onRetry) {
 
 const inbox = makeInbox($("rows"), {visit, settle, settleFinished, rowActions, redraw: drawList, isPinned, isUnread});
 
-let finished = [];
+const AHEAD = 5;     // rows, those that need you first: more would keep Romacs busy for nothing
+let finished = [], listed = [];
 function paintList() {
   const whole = feed.status === "ready";
-  if (rows.size || whole) finished = inbox.render(feed.index(), {query, settledView, whole, current: open?.id});
+  if (rows.size || whole) ({finished, listed} = inbox.render(feed.index(), {query, settledView, whole, current: open?.id}));
   else if (feed.status === "error") $("rows").replaceChildren();
   else if (!$("rows").querySelector(".ghosts")) $("rows").replaceChildren(ghosts("Loading sessions…"));
   const failure = $("list-status");
@@ -165,8 +166,8 @@ function paintList() {
   else if (failure.querySelector(".empty-detail")?.textContent !== feed.error) {
     failure.replaceChildren(errorBox("Could not load sessions.", feed.error, feed.watch));
   }
-  // The next to be opened, most likely; more would keep Romacs busy for nothing.
-  if (welcomed && feed.current) warm.want(needsYou(rows.values(), isUnread).slice(0, 3));
+  // The next to be opened, most likely.  A search changes with each letter.
+  if (welcomed && feed.current && !query && !settledView) warm.want(listed.slice(0, AHEAD));
 }
 
 function settleFinished() {

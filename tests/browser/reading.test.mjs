@@ -82,6 +82,8 @@ describe("reading a conversation", () => {
     };
     const {page, assertNoErrors} = await phone(t, relay);
     const status = page.locator("#thread-status");
+    await until(() => held.length);
+    fail();   // fetched ahead: nobody waits for it, so nothing is said
     await page.tap('.row[data-id="sess-done"] .row-body');
     await status.getByText("Loading conversation…").waitFor();
     for (let i = 0; i < 2; i++) {

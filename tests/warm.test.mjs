@@ -45,8 +45,10 @@ test("a session is fetched again only once it has changed, or on another connect
   const go = async (...rows) => { calls.length = 0; warm.want(rows); await settle(); closes.shift()?.(); await settle(); return calls.length; };
   assert.equal(await go(row("a")), 3);
   assert.equal(await go(row("a")), 0);
+  assert.equal(await go(row("a", {key: "working"})), 0);
   assert.equal(await go(row("a", {key: "approval", pending: 1})), 2);   // what it has is still good
   assert.equal(await go(row("a", {done_seq: 6})), 2);
+  assert.equal(await go(row("a", {done_seq: 6})), 0);
   warm.forget();
   assert.equal(await go(row("a", {done_seq: 6})), 2);
 });

@@ -217,7 +217,7 @@ export function makeInbox(root, {visit, settle, settleFinished, rowActions, redr
     reveal = null;
     drawControls(view, options);
     drawProjects(view, name => { only = name; root.scrollTop = 0; redraw(); });
-    return view.finished;
+    return {finished: view.finished, listed: view.items.filter(({row}) => row).map(({row}) => row)};
   }
   return {render, refreshTimes};
 }

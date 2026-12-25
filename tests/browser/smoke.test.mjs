@@ -54,12 +54,15 @@ describe("romacs-agent-web browser smoke tests", () => {
     const isSaved = () => page.evaluate(async () => !!await (await import("/cache.js")).cached("board"));
     while (!await isSaved()) await page.waitForTimeout(50);
     // The socket is open, and Romacs has yet to say hello.
-    relay.handleRpc = (ws, msg) => { asked.push(msg.method); held.push([ws, msg]); };
-    await page.reload();
+    const isOther = ({method, params}) => /session\.(open|close|history)$/.test(method) && params.id !== "sess-claude";
+    relay.handleRpc = (ws, msg) => { if (!isOther(msg)) asked.push(msg.method); held.push([ws, msg]); };
+    await page.goto("about:blank");
+    held.length = asked.length = 0;   // what the page before had still to ask
+    await page.goto("https://romacs.test/");
     await page.tap('.row[data-id="sess-claude"] .row-body');
     await page.locator("#thread-status").getByText("Loading conversation…").waitFor();
     assert.deepEqual(asked, ["agents/hello"]);
-    relay.handleRpc = (ws, msg) => { asked.push(msg.method); handle(ws, msg); };
+    relay.handleRpc = (ws, msg) => { if (!isOther(msg)) asked.push(msg.method); handle(ws, msg); };
     for (const [ws, msg] of held) handle(ws, msg);
     await page.locator("#events .entry").first().waitFor();
     assert.equal(asked.filter(method => method === "agents/session.open").length, 1);
@@ -78,9 +81,11 @@ describe("romacs-agent-web browser smoke tests", () => {
       IDBObjectStore.prototype.get = function (key) { return key === "board" ? {} : get.call(this, key); };
     });
     relay.handleRpc = (ws, msg) => {
-      asked.push(msg.method);
+      const isFirst = msg.method === "agents/hello" && !asked.includes(msg.method);
+      if (isFirst) asked.length = 0;   // the page before this one had more to ask
+      if (msg.method !== "agents/session.open" || msg.params.id === "sess-claude") asked.push(msg.method);
       handle(ws, msg);
-      if (msg.method === "agents/hello" && asked.length === 1) setTimeout(() => ws.close(), 50);
+      if (isFirst) setTimeout(() => ws.close(), 50);
     };
     await page.reload();
     await page.tap('.row[data-id="sess-claude"] .row-body');
@@ -550,11 +555,11 @@ describe("romacs-agent-web browser smoke tests", () => {
   });
 
   it("follows the latest reply through approvals without moving a reader in history", async t => {
-    const app = await harness.openApp({viewport: {width: 320, height: 568}});
-    t.after(app.close);
-    const {page, relay} = app;
-    const id = "sess-done";
+    const relay = new FakeRelay(), id = "sess-done";
     relay.sessions.get(id).units[1].events[0].text = "One line of a long reply.\n".repeat(60);
+    const app = await harness.openApp({viewport: {width: 320, height: 568}, relay});
+    t.after(app.close);
+    const {page} = app;
     await page.locator(`.row[data-id="${id}"] .row-title`).click();
     await page.waitForSelector("#events .markdown");
     const log = page.locator("#scroller");
