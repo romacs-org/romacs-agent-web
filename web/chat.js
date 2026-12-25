@@ -68,6 +68,7 @@ export class Chat {
   reset() {
     this.root.replaceChildren();
     this.stream = null;      // the text or thinking block taking deltas
+    this.thought = null;     // the last thinking block
     this.calls = new Map();  // tool id -> {entry, rowNode, under, name, input, row, live}
     this.round = [];         // this round's text blocks, dimmed but the last when it ends
     this.dirty = new Set();
@@ -303,10 +304,11 @@ export class Chat {
         entry.onclick = () => entry.setAttribute("aria-expanded", String(entry.classList.toggle("open")));
       } else {
         entry.append(copyButton("reply", () => stream.text), el("div", "body markdown"));
-        if (!event.parent) this.round.push(entry);
+        if (!event.parent) { this.round.push(entry); this.foldThought(); }
       }
       this.put(entry, event);
       const stream = {key, kind, entry, text: "", nested: !!event.parent};
+      if (kind === "thinking") this.thought = stream;
       this.stream = stream;
     }
     this.stream.text += event.text;
@@ -353,6 +355,14 @@ export class Chat {
       stream.entry.after(stream.said);
     }
     stream.said.querySelector(".body").replaceChildren(renderMarkdown(stream.words));
+  }
+
+  // Words that follow a thought as text are the agent's own: all of the thought folds.
+  foldThought() {
+    const {said, entry, text} = this.thought ?? {};
+    if (!said || said !== this.root.lastElementChild) return;
+    said.remove();
+    entry.querySelector(".body").textContent = text.trim();
   }
 
   tool(event) {

@@ -48,6 +48,11 @@ describe("reading a conversation", () => {
     relay.pushEvent("sess-done", [{type: "message-end"}, {type: "thinking", text: "Only a thought."}]);
     await page.locator("#events .thinking .body", {hasText: "Only a thought."}).waitFor();
     assert.equal(await page.locator("#events .thinking + .entry.text").count(), 1);
+    // Said as text, it needs no paragraph of the thought.
+    relay.pushEvent("sess-done", [{type: "message-end"}, {type: "thinking", text: "One.\n\nTwo."}, {type: "message-end"}, {type: "delta", text: "Really said."}]);
+    await page.locator("#events .entry.text", {hasText: "Really said."}).waitFor();
+    assert.match(await page.locator("#events .thinking .body").last().textContent(), /^One\.\s+Two\.$/);
+    assert.equal(await page.locator("#events .entry.text", {hasText: /^Two\.$/}).count(), 0);
     assertNoErrors();
   });
 
