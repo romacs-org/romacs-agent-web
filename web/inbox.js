@@ -118,7 +118,8 @@ function drawProjects({projects, project}, choose) {
   if (focused != null && focused !== false) [...bar.children].find(({dataset}) => dataset.project === focused)?.focus();
 }
 
-function emptyMessage({query, settledView}, settledCount) {
+function emptyMessage({query, settledView, whole}, settledCount) {
+  if (!whole) return "Catching up…";
   if (query) return "No matching sessions.";
   if (settledView) return "Nothing is settled.";
   return settledCount ? "Inbox zero: all settled." : "No sessions.";
@@ -187,7 +188,7 @@ export function makeInbox(root, {visit, settle, settleFinished, rowActions, redr
   }
 
   function render(index, options) {
-    const {query, settledView, current} = options;
+    const {query, settledView, current, whole} = options;
     if (query !== searched) {
       limits.delete("search");
       root.scrollTop = 0;
@@ -195,7 +196,7 @@ export function makeInbox(root, {visit, settle, settleFinished, rowActions, redr
     searched = query;
     listed = query ? "search" : settledView;
     if (!limits.has(listed)) limits.set(listed, query ? SEARCH_PAGE : PAGE);
-    const view = buildListView(index, {query, settledView, only, isPinned, isOpen, isUnread, limit: limits.get(listed)});
+    const view = buildListView(index, {query, settledView, only, isPinned, isOpen, isUnread, whole, limit: limits.get(listed)});
     if (!query && !settledView) only = view.project;
     const next = new Map();
     for (const entry of view.items) {

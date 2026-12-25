@@ -1,11 +1,11 @@
-// The list of sessions, as Romacs has it: read whole or from the revision
-// saved here, then kept by its notifications, each one revision further.
+// The list of sessions, as Romacs has it.  The copy saved here shows at once;
+// what changed since, or a first page and the rest, replaces it; then each
+// notification takes it one revision further.
 
 import {cached, save} from "./cache.js";
-import {indexRows} from "./list.js";
+import {indexRows, isSettled, projectLabels} from "./list.js";
 
-const usable = saved => saved && Number.isSafeInteger(saved.revision)
-  && Array.isArray(saved.rows) && saved.rows.every(row => typeof row?.id === "string");
+const usable = reply => Array.isArray(reply?.rows) && reply.rows.every(row => typeof row?.id === "string");
 
 // ON hears `whole' once every session is here, `changed' with the rows that
 // came, `draw' and, for a change that can wait its turn, `drawSoon', and
@@ -13,32 +13,48 @@ const usable = saved => saved && Number.isSafeInteger(saved.revision)
 export function makeFeed(client, on, storage = {cached, save}) {
   const rows = new Map();          // id -> row; only `put' changes it
   let index = null;                // what the inbox derives from the rows, until one changes
+  let labels = null;               // their projects' names, until a directory does
   let status = "loading", error = null;
   let revision = null, generation = null;
   let run = 0;                     // the subscription that counts: a later one replaces it
   let held = null;                 // changes that came while one was read
-  let checkpoint = storage.cached("board");
 
-  function put(changed = [], removed = [], reset = false) {
+  function put(changed = [], removed = []) {
     index = null;
-    if (reset) rows.clear();
-    for (const row of changed) rows.set(row.id, row);
-    for (const id of removed) rows.delete(typeof id === "string" ? id : id.id);
+    for (const row of changed) {
+      if (rows.get(row.id)?.cwd !== row.cwd) labels = null;
+      rows.set(row.id, row);
+    }
+    for (const id of removed) if (rows.delete(typeof id === "string" ? id : id.id)) labels = null;
   }
 
+  const names = () => labels ??= projectLabels([...rows.values()]);
+
+  // The sessions as they were, to look at before Romacs answers: those in the
+  // inbox, soon read, then with the thousands settled a base to go on from.
+  async function restore() {
+    const [inbox, board] = ["inbox", "board"].map(storage.cached);
+    show(await inbox);
+    const saved = await board;
+    if (show(saved)) ({generation, revision} = saved);
+  }
+
+  function show(saved) {
+    if (!usable(saved)) return false;
+    put(saved.rows, saved.removed);
+    on.changed(saved.rows);
+    on.draw();
+    return true;
+  }
+
+  const restored = restore();
+
   // A service said hello, serving GENERATION: whether it is another than
-  // these rows came from, so that nothing held is a base to go on from.
+  // these rows came from, so that they are no base to go on from.  They show
+  // until its own come.
   async function welcome(serving) {
-    if (checkpoint) {
-      const saved = await checkpoint;
-      checkpoint = null;
-      if (usable(saved) && saved.generation === serving) {
-        put(saved.rows);
-        ({generation, revision} = saved);
-      }
-    }
+    await restored;
     if (serving === generation) return false;
-    put([], [], true);
     status = "loading"; revision = null; generation = serving;
     return true;
   }
@@ -52,10 +68,12 @@ export function makeFeed(client, on, storage = {cached, save}) {
     }
     const base = revision != null ? {since: revision, generation} : {};
     try {
-      const reply = await client.paged("agents/sessions.watch", base, ["rows", "removed"]);
+      const reply = await client.paged("agents/sessions.watch", base, ["rows", "removed"],
+        first => { if (mine === run) show(first); });   // those in use come first
       if (mine !== run) return;
       const reset = reply.reset || revision == null;
-      put(reply.rows, reply.removed, reset);
+      const here = new Set(reply.rows.map(row => row.id));
+      put(reply.rows, reset ? [...rows.keys()].filter(id => !here.has(id)) : reply.removed);
       revision = reply.revision;
       const pending = held;
       held = null;
@@ -72,6 +90,7 @@ export function makeFeed(client, on, storage = {cached, save}) {
     } catch (err) {
       if (mine !== run) return;
       held = null;
+      if (err.kind === "disconnected") return;   // the next welcome asks again
       status = "error";
       error = err.message || "Request failed";
       if (rows.size) on.failed(error);
@@ -80,7 +99,10 @@ export function makeFeed(client, on, storage = {cached, save}) {
   }
 
   function keep() {
-    if (status === "ready") storage.save("board", {generation, revision, rows: [...rows.values()]});
+    if (status !== "ready") return;
+    const all = [...rows.values()];
+    storage.save("inbox", {rows: all.filter(row => !isSettled(row))});
+    storage.save("board", {generation, revision, rows: all});
   }
 
   // Whether CHANGE is taken, or was before; else one is missing.
@@ -102,7 +124,8 @@ export function makeFeed(client, on, storage = {cached, save}) {
 
   return {
     rows, put, welcome, watch, notify,
-    index: () => index ??= indexRows(rows),
+    labels: names,
+    index: () => index ??= indexRows(rows, names()),
     get status() { return status; },
     get error() { return error; },
     // Whether these are the sessions as they are now, none still to come.

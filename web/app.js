@@ -1,4 +1,3 @@
-import {finishLaunch} from "./launch.js";
 import {$, el} from "./dom.js";
 import {makeInbox, dot} from "./inbox.js";
 import {ago, activityOf, titleOf} from "./entry.js";
@@ -60,7 +59,6 @@ const {rows} = feed;
 
 function connectionState(state, err) {
   if (state === "closed" || state === "failed") {
-    finishLaunch();
     canComplete = false;
     invalidate();
     newChat.invalidate();
@@ -80,7 +78,6 @@ async function welcome(reply) {
   loadProviders(client).then(() => { drawList(); if (open) drawHeader(); else newChat.drawModel(); }).catch(() => {});
   feed.watch();
   if (open) follow(open.id);
-  else if (window.history.state?.id) follow(window.history.state.id);
   else if (window.history.state?.draft && document.body.dataset.view !== "draft") draft();
 }
 
@@ -124,6 +121,13 @@ function visitNext() {
   follow(next.id);
 }
 
+// The shape of what is to come, as index.html has it for the inbox.
+function ghosts(says) {
+  const node = el("p", "ghosts");
+  node.append(el("span", "visually-hidden", says));
+  return node;
+}
+
 function errorBox(headline, detail, onRetry) {
   const box = el("div", "empty empty-error");
   box.append(el("p", null, headline));
@@ -138,11 +142,10 @@ const inbox = makeInbox($("rows"), {visit, settle, settleFinished, rowActions, r
 
 let finished = [];
 function paintList() {
-  if (rows.size || feed.status !== "loading") finishLaunch();
-  finished = inbox.render(feed.index(), {query, settledView, current: open?.id});
-  if (rows.size) return;
-  if (feed.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", feed.error, feed.watch));
-  if (feed.status === "loading") $("rows").replaceChildren(el("p", "empty", "Loading sessions…"));
+  const whole = feed.status === "ready";
+  if (rows.size || whole) finished = inbox.render(feed.index(), {query, settledView, whole, current: open?.id});
+  else if (feed.status === "error") $("rows").replaceChildren(errorBox("Could not load sessions.", feed.error, feed.watch));
+  else if (!$("rows").querySelector(".ghosts")) $("rows").replaceChildren(ghosts("Loading sessions…"));
 }
 
 function settleFinished() {
@@ -309,7 +312,7 @@ async function follow(id, retry = true) {
     offerEarlier(saved.history.from, false);
     restorePosition(saved.top);
   }
-  threadStatus(saved || previous?.complete ? null : el("p", "empty loading", "Loading conversation…"));
+  threadStatus(saved || previous?.complete ? null : ghosts("Loading conversation…"));
   try {
     const result = await session.start(client, previous, recent);
     if (open !== session) return;
@@ -329,7 +332,7 @@ async function follow(id, retry = true) {
     redraw();
     restorePosition(top);
   } catch (err) {
-    if (open !== session) return;
+    if (open !== session || err.kind === "disconnected") return;   // the next welcome follows it again
     threadStatus(errorBox("Could not load session.", err.message, () => follow(id)));
   }
 }
@@ -371,7 +374,7 @@ function redraw() {
 }
 
 // The open session's project, as the inbox names it.
-const placeOf = row => projectLabels([...rows.values(), row]).get(projectOf(row));
+const placeOf = row => feed.labels().get(projectOf(row)) ?? projectLabels([row]).get(projectOf(row));
 
 // Another session's project can change how this one's is named.
 function drawPlace() {
@@ -864,4 +867,5 @@ initSearch({field: $("query"), list: $("rows"), paint: paintList,
   search(text) { query = text.trim(); drawList(); }});
 
 drawList();
+if (window.history.state?.id) follow(window.history.state.id);   // a reload: it fills once connected
 initCommands({rows, visit, isUnread, current: () => open?.id, inbox: toInbox, latest: toEnd});

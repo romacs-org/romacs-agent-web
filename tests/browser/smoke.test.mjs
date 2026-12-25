@@ -21,18 +21,28 @@ describe("romacs-agent-web browser smoke tests", () => {
     await harness?.close();
   });
 
-  it("dismisses the launch on the first board and skips WebGL for reduced motion", async t => {
+  it("shows what it had before Romacs answers, on the inbox and in a session", async t => {
     const app = await harness.openApp({viewport: MOBILE_VIEWPORT, hasTouch: true});
     t.after(app.close);
-    const {page} = app;
-    await page.locator("#launch").waitFor({state: "detached"});
-    await page.emulateMedia({reducedMotion: "reduce"});
-    const requests = [];
-    page.on("request", request => requests.push(new URL(request.url()).pathname));
+    const {page, relay} = app;
+    const isSaved = () => page.evaluate(async () => !!await (await import("/cache.js")).cached("board"));
+    while (!await isSaved()) await page.waitForTimeout(50);
+    const handle = relay.handleRpc.bind(relay);
+    const held = [];
+    relay.handleRpc = (ws, msg) => held.push([ws, msg]);
     await page.reload();
-    await page.locator("#rows .row").first().waitFor();
-    assert.equal(await page.locator("#launch").count(), 0);
-    assert.ok(!requests.includes("/field.png") && !requests.includes("/landing.frag"));
+    await page.locator('.row[data-id="sess-claude"]').waitFor();
+    assert.notEqual(await page.getAttribute("body", "data-connection"), "open");
+    await page.tap('.row[data-id="sess-claude"] .row-body');
+    assert.equal(await page.textContent("#title"), "Audit routing");
+    await page.locator("#thread-status").getByText("Loading conversation…").waitFor();
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("title").textContent === "Audit routing");
+    assert.equal(await page.getAttribute("body", "data-view"), "thread");
+    relay.handleRpc = handle;
+    for (const [ws, msg] of held.splice(0)) handle(ws, msg);
+    await page.locator("#events .entry").first().waitFor();
+    assert.equal(await page.textContent("#thread-status"), "");
     app.assertNoErrors();
   });
 

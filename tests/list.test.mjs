@@ -85,6 +85,7 @@ test("one project can be shown alone, and each says how many of it need you", ()
 
 test("an inbox that needs nothing of you says so", () => {
   assert.deepEqual(headings(buildListView(indexOf([row("a")]))), [["Nothing needs you", 0], ["Done", 1]]);
+  assert.deepEqual(headings(buildListView(indexOf([row("a")]), {whole: false})), [["Catching up…", 0], ["Done", 1]]);
   assert.deepEqual(buildListView(indexOf([])).items, []);
 });
 

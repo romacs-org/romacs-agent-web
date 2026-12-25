@@ -1,9 +1,14 @@
 /* Romacs in a browser: its `rum' theme's colours, its font, and the frame's
  * parts.  Each colour is named after what it is for in Romacs. */
 
-@font-face { font-family: "Iosevka"; src: url("/iosevka-regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Iosevka"; src: url("/iosevka-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Iosevka"; src: url("/iosevka-italic.woff2") format("woff2"); font-style: italic; font-display: swap; }
+/* Each face in two files: what nearly every page shows, and the rest, fetched
+   once something needs it.  The later rule wins where both have a character. */
+@font-face { font-family: "Iosevka"; src: url("iosevka-regular-more.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+100-2BFF; }
+@font-face { font-family: "Iosevka"; src: url("iosevka-bold-more.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+100-2BFF; }
+@font-face { font-family: "Iosevka"; src: url("iosevka-italic-more.woff2") format("woff2"); font-style: italic; font-display: swap; unicode-range: U+100-2BFF; }
+@font-face { font-family: "Iosevka"; src: url("iosevka-regular.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+2010-203A, U+2190-21FF, U+25A0-25FF, U+3BB, U+22EE, U+2315, U+23BF, U+2442, U+2610, U+2611, U+2630, U+2691, U+2713, U+2717, U+2718, U+273B, U+276F; }
+@font-face { font-family: "Iosevka"; src: url("iosevka-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+2010-203A, U+2190-21FF, U+25A0-25FF, U+3BB, U+22EE, U+2315, U+23BF, U+2442, U+2610, U+2611, U+2630, U+2691, U+2713, U+2717, U+2718, U+273B, U+276F; }
+@font-face { font-family: "Iosevka"; src: url("iosevka-italic.woff2") format("woff2"); font-style: italic; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+2010-203A, U+2190-21FF, U+25A0-25FF, U+3BB, U+22EE, U+2315, U+23BF, U+2442, U+2610, U+2611, U+2630, U+2691, U+2713, U+2717, U+2718, U+273B, U+276F; }
 
 :root {
   color-scheme: dark;
@@ -155,7 +160,16 @@ kbd, .key { font: inherit; font-weight: 700; color: var(--working); }
 .btn.primary:not(:disabled):hover { background: var(--prompt); border-color: var(--prompt); }
 
 .empty { padding: 2.5rem 1rem; text-align: center; color: var(--note); }
-.loading { animation: appear 0.2s ease 0.15s backwards; }
+/* What loads has the shape of what comes: three lines to an entry, as in the
+   inbox.  A wait too short to notice shows none. */
+.ghosts {
+  --line: var(--card-edge); height: 33rem; margin: 2.75rem 0.625rem 0;
+  background: linear-gradient(transparent 0.625rem, var(--line) 0 1.125rem, transparent 0) 1.5rem 0 / 30% 5.5rem repeat-y,
+    linear-gradient(transparent 2.125rem, var(--line) 0 2.875rem, transparent 0) 1.5rem 0 / 58% 5.5rem repeat-y,
+    linear-gradient(transparent 3.75rem, var(--line) 0 4.25rem, transparent 0) 1.5rem 0 / 82% 5.5rem repeat-y;
+  mask-image: linear-gradient(#000, transparent);
+  animation: appear 0.2s ease 0.15s backwards, beacon 1.6s ease-in-out 0.35s infinite;
+}
 @keyframes appear { from { opacity: 0; } }
 .empty-error { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; color: var(--failed); }
 .empty-detail { max-width: 24rem; color: var(--note); font-size: var(--small); word-break: break-word; }
@@ -289,7 +303,8 @@ body:not([data-view="draft"]) #draft { display: none; }
   border: 1px solid var(--card-needs-edge); border-radius: var(--r); background: var(--card-needs);
   font-size: 0.875rem;
 }
-#connection { border-color: var(--card-edge); background: var(--card); color: var(--note); }
+/* Said once it takes a while: most connections are there in a moment. */
+#connection { border-color: var(--card-edge); background: var(--card); color: var(--note); animation: appear 0.2s ease 1s backwards; }
 #notice:empty, #connection:empty { display: none; }
 body[data-view]:not([data-view="list"]) :is(#notice, #connection) { bottom: auto; top: calc(var(--head) + env(safe-area-inset-top) + 0.5rem); }
 
@@ -321,7 +336,3 @@ body[data-view]:not([data-view="list"]) :is(#notice, #connection) { bottom: auto
     transition-duration: 0.01ms !important;
   }
 }
-
-#launch { position: fixed; inset: 0; z-index: 100; pointer-events: none; display: grid; place-items: center; background: black; }
-#launch img { width: min(38vmin, 12rem); }
-#launch canvas { width: min(88vmin, 28rem); }

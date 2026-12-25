@@ -83,34 +83,25 @@ export function needsYou(rows, isUnread) {
   return sorted(found, row => needOf(row, isUnread)).map(({row}) => row);
 }
 
-function indexChildren(all, rowsMap) {
-  const children = new Map();
-  for (const row of all) {
-    if (!row.parent || !rowsMap.has(row.parent)) continue;
-    if (!children.has(row.parent)) children.set(row.parent, []);
-    children.get(row.parent).push(row);
-  }
-  return children;
-}
-
-// What runs or waits below each row: how many threads are live, and how
-// many wait on you.
-function indexSubtrees(all, children) {
-  const live = new Map(), asking = new Map();
-  const check = row => {
-    if (live.has(row.id)) return;
-    live.set(row.id, 0);
-    let running = 0, count = 0;
-    for (const kid of children.get(row.id) || []) {
-      check(kid);
-      running += isLive(kid) + live.get(kid.id);
-      count += asks(kid) + (asking.get(kid.id) || 0);
+// What goes on below each session: its threads at work or above one at work,
+// how many there are in all, and how many of them ask.  Thousands of sessions
+// are over and a few are live, so it is counted from those up.
+function indexThreads(rowsMap) {
+  const threads = new Map(), live = new Map(), asking = new Map(), placed = new Set();
+  const add = (counts, id) => counts.set(id, (counts.get(id) || 0) + 1);
+  for (const row of rowsMap.values()) {
+    if (!isLive(row)) continue;
+    const met = new Set([row.id]);   // each once, even if parents ran in a circle
+    for (let kid = row, parent; (parent = rowsMap.get(kid.parent)) && !met.has(parent.id); kid = parent) {
+      met.add(parent.id);
+      add(live, parent.id);
+      if (asks(row)) add(asking, parent.id);
+      if (placed.has(kid.id)) continue;
+      placed.add(kid.id);
+      if (threads.has(parent.id)) threads.get(parent.id).push(kid); else threads.set(parent.id, [kid]);
     }
-    live.set(row.id, running);
-    asking.set(row.id, count);
-  };
-  for (const row of all) check(row);
-  return {live, asking};
+  }
+  return {threads, live, asking};
 }
 
 // What a search's words match, as the Romacs board's filter does: title,
@@ -119,14 +110,12 @@ const searchText = row =>
   [row.title, projectOf(row), row.provider, row.model].filter(Boolean).join(" ").toLowerCase();
 
 // Everything the list derives from the rows alone. It reads every session, so
-// keep it until a row changes; a view of it reads only the roots.
-export function indexRows(rowsMap) {
-  const all = [...rowsMap.values()];
-  const roots = all.filter(isRoot);
-  const children = indexChildren(all, rowsMap);
+// keep it until a row changes; a view of it reads only the roots. LABELS are
+// theirs, which only change with a directory.
+export function indexRows(rowsMap, labels = projectLabels([...rowsMap.values()])) {
+  const roots = [...rowsMap.values()].filter(isRoot);
   return {
-    roots, children, ...indexSubtrees(all, children),
-    labels: projectLabels(all),
+    roots, labels, ...indexThreads(rowsMap),
     texts: new Map(roots.map(row => [row.id, searchText(row)])),
     settledCount: roots.filter(isSettled).length,
   };
@@ -142,12 +131,12 @@ function selectRoots({roots, live, texts}, {query, settledView}) {
 // chat's to list.  Folded, one that asks still shows, a tap from its answer.
 // A settled one shows for what is live below it, as context.
 function flatten(root, {index, folded, inbox, isOpen, isUnread, rank}, out) {
-  const {children, live, asking, labels} = index;
+  const {threads, asking, labels} = index;
   const seen = new Set();
   const visit = (row, depth, context) => {
     if (seen.has(row.id)) return;
     seen.add(row.id);
-    const kids = folded ? [] : (children.get(row.id) || []).filter(kid => isLive(kid) || live.get(kid.id));
+    const kids = folded ? [] : threads.get(row.id) || [];
     const unfolded = kids.length > 0 && (context || isOpen(row));
     const shown = unfolded ? kids : kids.filter(kid => asks(kid) || asking.get(kid.id));
     const project = projectOf(row);
@@ -176,9 +165,10 @@ export const PAGE = 100;
 
 // The entries to draw, in order.  Only the inbox itself has headings, items
 // with a `heading' and how many sessions it holds; ONLY narrows it to a project.
+// Until the index is WHOLE nothing says that you are not needed.
 export function buildListView(index, {
   query = "", settledView = false, only = null, isPinned = () => false, isOpen = () => false, isUnread = () => false,
-  limit = PAGE,
+  limit = PAGE, whole = true,
 } = {}) {
   const folded = Boolean(query), inbox = !folded && !settledView;
   const rank = row => rankOf(row, index, {isPinned, isUnread});
@@ -194,7 +184,7 @@ export function buildListView(index, {
   const finished = inbox ? selected.map(({row}) => row)
     .filter(row => !index.live.get(row.id) && !isUnread(row) && isFinished(row, isPinned)) : [];
   let heading = null;
-  if (inbox && matched.length && !held.has("Needs you")) items.push({id: "# none", heading: "Nothing needs you", count: 0});
+  if (inbox && matched.length && !held.has("Needs you")) items.push({id: "# none", heading: whole ? "Nothing needs you" : "Catching up…", count: 0});
   for (const entry of selected) {
     const name = SECTIONS[entry.rank];
     if (inbox && name !== heading) {

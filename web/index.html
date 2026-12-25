@@ -54,8 +54,7 @@
 <link rel="modulepreload" href="/workers.js">
 <link rel="modulepreload" href="/workflows.js">
 <body data-view="list">
-<div id="launch" aria-hidden="true"><img src="/icon.svg" alt=""><canvas width="384" height="384" hidden></canvas></div>
-<script type="module" src="/launch.js"></script>
+<script>if (history.state?.id) document.body.dataset.view = "thread";</script>
 <svg hidden>
   <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 20h9M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
@@ -86,7 +85,7 @@
     <label for="query" title="Search (/ or Ctrl+S)">/</label>
   </form>
   <div id="project-bar" class="project-bar" role="group" aria-label="Projects" hidden></div>
-  <nav id="rows" aria-label="Sessions"></nav>
+  <nav id="rows" aria-label="Sessions"><p class="ghosts"><span class="visually-hidden">Loading sessions…</span></p></nav>
   <footer class="keys">
     <button type="button" id="new" title="New session"><svg class="key"><use href="#i-new"/></svg>New session</button>
     <button type="button" class="mx" title="Commands (Alt+X)" aria-haspopup="dialog"><kbd>M-x</kbd>commands</button>

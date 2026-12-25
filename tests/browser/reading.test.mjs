@@ -85,7 +85,7 @@ describe("reading a conversation", () => {
     await page.tap('.row[data-id="sess-done"] .row-body');
     await status.getByText("Loading conversation…").waitFor();
     for (let i = 0; i < 2; i++) {
-      await page.waitForFunction(() => document.querySelector("#thread-status .loading"));
+      await page.waitForFunction(() => document.querySelector("#thread-status .ghosts"));
       await until(() => held.length);
       fail();
       await status.getByText("Store unreadable").waitFor();

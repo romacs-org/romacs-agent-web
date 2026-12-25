@@ -97,11 +97,13 @@ export function connect({onWelcome, onNotify, onState}) {
   const command = (method, params) => request(method, {cid: uuid(), ...params});
 
   // Every reply that says `more` continues with agents/page under KEY.
-  async function paged(method, params, key) {
+  // ONFIRST may use the first page while the rest comes.
+  async function paged(method, params, key, onFirst) {
     const first = await request(method, params);
     const fields = [key].flat();
     for (const field of fields) first[field] ??= [];
     let more = first.more;
+    if (more) onFirst?.(first);
     while (typeof more === "string") {
       const page = await request("agents/page", {more});
       for (const field of fields) first[field].push(...(page[field] || []));
