@@ -69,7 +69,7 @@ describe("messages between sessions", () => {
     await page.click("#narrow");
     await page.click("#back");
     await page.click('.row[data-id="greek"] .row-body');
-    assert.equal(await page.locator("#events .entry.prompt").first().isVisible(), true, "another session starts wide");
+    await page.locator("#events .entry.prompt").first().waitFor();   // another session starts wide
     assert.equal(await page.isVisible("#narrow"), false);
     assertNoErrors();
   });
