@@ -23,9 +23,11 @@
 #commands li > span { min-width: 8ch; overflow: hidden; text-overflow: ellipsis; }
 #commands li[aria-selected="true"] { background: var(--card-user); }
 #commands li[aria-selected="true"] > span { font-weight: 700; }
-#commands small { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: var(--small); color: var(--note); }
+#commands small { display: flex; flex: none; max-width: 60%; font-size: var(--small); color: var(--note); }
 #commands :is(li:not(.session) + .session, .session + li:not(.session)) { position: relative; margin-top: 0.75rem; }
 #commands :is(li:not(.session) + .session, .session + li:not(.session))::before { content: ""; position: absolute; inset: -0.375rem 0.5rem auto; border-top: 1px solid var(--rule); }
+#commands small span { overflow: hidden; text-overflow: ellipsis; }
+#commands small :is(b, i) { flex: none; font-style: normal; white-space: pre; }
 #commands small b { font-weight: 400; color: var(--accent); }
 #commands small[data-needs="you"] b { color: var(--needs); }
 #commands small[data-needs="failed"] b { color: var(--failed); }

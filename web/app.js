@@ -471,9 +471,9 @@ function drawMeta() {
   drawNow(row);
 }
 
-// What it does now, under its last words; a call that runs says so itself.
+// Under its last words while it works: a call that runs has its own line.
 function drawNow(row) {
-  const now = $("now"), doing = row?.key !== "working" ? "" : row.activity ? `running ${activityOf(row)}` : "thinking";
+  const now = $("now"), doing = row?.key === "working" ? "thinking" : "";
   if (now.textContent === doing) return;
   now.hidden = !doing;
   now.replaceChildren(...(doing ? [dot(row), doing] : []));

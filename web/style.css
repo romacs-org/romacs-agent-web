@@ -183,6 +183,7 @@ body:not([data-view="draft"]) #draft { display: none; }
 }
 #meta > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #meta .dot { overflow: visible; }
+#meta .sep + .dot[data-kind="idle"] { display: none; }
 #meta .pending-count, .sep { flex: none; }
 #meta .place { flex: none; max-width: 20ch; color: var(--hue); }
 .sep { color: var(--shadow); }

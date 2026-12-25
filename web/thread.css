@@ -8,7 +8,7 @@
 #thread-status { flex: none; }
 #thread:has(#events > .entry) #thread-status .empty { padding: 0.75rem 1rem; border-bottom: 1px solid var(--rule); }
 
-/* What it does now */
+/* It works, and no call that runs says so itself */
 .now { display: flex; gap: 1ch; margin-top: 0.625rem; font-size: 0.875rem; color: var(--note); }
 .log:has(> .running:last-child) + .now, .log.narrowed + .now { display: none; }
 
@@ -167,13 +167,26 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 .ask-reason, .ask-note { margin-top: 0.25rem; font-size: 0.875rem; }
 .ask-plan { max-height: 36vh; overflow: auto; margin: 0.5rem 0 0; padding: 0.5rem 0.75rem; border: 1px solid var(--card-edge); border-radius: var(--r); background: var(--bg); font: 0.875rem/1.5 var(--font); white-space: pre-wrap; }
 .question { margin-top: 0.5rem; }
+.question + .question { margin-top: 1rem; }
+.q-text { margin-bottom: 0.375rem; font-weight: 700; }
+.q-header { font-weight: 400; color: var(--note); }
+.option { display: flex; gap: 1ch; width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--card-needs-edge); background: var(--bg); text-align: left; line-height: 1.5rem; }
+.option + .option { border-top: 0; }
+.q-text + .option { border-radius: var(--r) var(--r) 0 0; }
+.option:not(:has(+ .option)) { border-radius: 0 0 var(--r) var(--r); }
+.q-text + .option:not(:has(+ .option)) { border-radius: var(--r); }
+.option .mark { flex: none; width: 2ch; text-align: center; color: var(--needs); }
+.option small { display: block; font-size: 0.875rem; line-height: 1.4; color: var(--note); }
+.option:hover, .option[aria-pressed="true"] { background: var(--card-user); }
+.option[aria-pressed="true"] > span:last-child { font-weight: 700; }
+.option small { font-weight: 400; }
 .q-free { width: 100%; min-height: 2.75rem; margin-top: 0.375rem; padding: 0.375rem 0.75rem; border: 1px solid var(--card-needs-edge); border-radius: var(--r); background: var(--bg); font-size: 1rem; }
 .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .choice { min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--card-needs-edge); border-radius: var(--r); background: var(--bg); font-size: 0.875rem; }
 .choice:hover { border-color: var(--card-selected-edge); }
-.choice.on { border-color: var(--link); color: var(--link); }
 .choice.allow { border-color: var(--needs); background: var(--needs); color: #000; font-weight: 700; }
 .choice.allow ~ .choice.allow { background: var(--bg); color: var(--needs); font-weight: 400; }
+.choice:disabled { border-color: var(--card-needs-edge); background: none; color: var(--note); font-weight: 400; }
 .choice.deny { border-color: var(--card-failed-edge); color: var(--failed); }
 @media (max-width: 767px) { #pending > .ask > .choices .choice { flex: 1 1 auto; } }
 .queued { margin-bottom: 0.375rem; color: var(--note); font-size: 0.875rem; font-style: italic; white-space: pre-wrap; max-height: 4.5em; overflow: hidden; }
@@ -266,6 +279,6 @@ button.worker:hover .name { text-decoration: underline; text-underline-offset: 3
 @media (min-width: 768px) {
   .narrow, .next { height: 1.75rem; }
   textarea.prompt, .q-free { font-size: 0.9375rem; }
-  .choice, button.worker, .activity-toggle, .activity-head { min-height: 2.125rem; }
+  .choice, .option, button.worker, .activity-toggle, .activity-head { min-height: 2.125rem; }
   .copy { width: 2rem; height: 2rem; }
 }

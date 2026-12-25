@@ -12,7 +12,9 @@ const CHOICE_WORDS = {
   "deny session": "Deny for session",
 };
 
-export const requestChoices = request => request.choices || DEFAULT_CHOICES;
+// A question comes with no choices: its answer is what you send.
+export const requestChoices = request =>
+  request.kind === "question" ? [{decision: "allow"}] : request.choices || DEFAULT_CHOICES;
 
 export function pendingHeadline(request) {
   if (request.kind === "plan") return "📋 Proceed with this plan?";
@@ -26,6 +28,7 @@ export function formatPlan(plan) {
 
 export function choiceLabel(request, choice) {
   if (request.kind === "plan") return choice.decision === "allow" ? "Proceed" : "Keep planning";
+  if (request.kind === "question") return "Send";
   const key = `${choice.decision} ${choice.scope || "once"}`;
   return CHOICE_WORDS[key] || key;
 }
@@ -42,13 +45,21 @@ export function toggleAnswerOption(answers, question, optionId) {
       ? current.options.filter(id => id !== optionId)
       : [...current.options, optionId])
     : [optionId];
-  return {...answers, [question.id]: {...current, options}};
+  return {...answers, [question.id]: {options, text: question.select === "many" ? current.text : null}};
 }
 
-export function setAnswerText(answers, questionId, value) {
-  const current = answers?.[questionId] || {options: [], text: null};
-  return {...answers, [questionId]: {...current, text: value || null}};
+// Your own words: the one answer to a question that takes one, else one more.
+export function setAnswerText(answers, question, value) {
+  const current = answers?.[question.id] || {options: [], text: null};
+  const text = value.trim() || null;
+  return {...answers, [question.id]: {options: text && question.select !== "many" ? [] : current.options, text}};
 }
+
+export const isAnswered = (questions, answers) => (questions || []).every(({id}) =>
+  answers[id].options.length || answers[id].text);
+
+// One question of one choice: picking it is the answer, as in Romacs.
+const answersAtOnce = questions => questions.length === 1 && questions[0].select !== "many";
 
 export function buildAnswerPayload(sessionId, request, choice, answers) {
   return {
@@ -64,33 +75,56 @@ function setDisabled(node, disabled) {
   for (const button of node.querySelectorAll("button, input")) button.disabled = disabled;
 }
 
-function questionNode(question, entry) {
+const MARKS = {one: ["○", "●"], many: ["☐", "☑"]};
+
+function questionNode(question, entry, submit) {
   const box = el("div", "question");
-  box.append(el("div", "q-text", question.text));
-  const buttons = el("div", "choices");
-  const optionButtons = [];
-  for (const option of question.options || []) {
-    const button = el("button", "choice", option.label);
-    if (option.description) button.title = option.description;
+  const text = el("div", "q-text");
+  if (question.header) text.append(el("span", "q-header", question.header), " ");
+  text.append(question.text);
+  box.append(text);
+  const marks = MARKS[question.select === "many" ? "many" : "one"];
+  const options = (question.options || []).map(option => {
+    const button = el("button", "option");
+    const words = el("span", null, option.label);
+    if (option.description) words.append(el("small", null, option.description));
+    const mark = el("span", "mark");
+    button.append(mark, words);
     button.onclick = () => {
       if (entry.busy) return;
       entry.answers = toggleAnswerOption(entry.answers, question, option.id);
-      const selected = new Set(entry.answers[question.id].options);
-      for (const [id, item] of optionButtons) item.classList.toggle("on", selected.has(id));
+      changed();
+      if (answersAtOnce(entry.request.questions)) submit(entry, {decision: "allow"});
     };
-    optionButtons.push([option.id, button]);
-    buttons.append(button);
-  }
-  box.append(buttons);
-  if (question.free_text) {
-    const input = el("input", "q-free");
-    input.placeholder = "Your answer";
+    box.append(button);
+    return {id: option.id, button, mark};
+  });
+  const input = question.free_text ? el("input", "q-free") : null;
+  if (input) {
+    input.placeholder = options.length ? "Other…" : "Your answer";
+    input.setAttribute("aria-label", `${input.placeholder} ${question.text}`);
     input.oninput = () => {
-      entry.answers = setAnswerText(entry.answers, question.id, input.value);
+      entry.answers = setAnswerText(entry.answers, question, input.value);
+      changed();
+    };
+    input.onkeydown = event => {
+      if (event.key !== "Enter" || event.isComposing || !isAnswered(entry.request.questions, entry.answers)) return;
+      event.preventDefault();
+      submit(entry, {decision: "allow"});
     };
     box.append(input);
   }
-  return box;
+  function changed() {
+    const answer = entry.answers[question.id];
+    for (const {id, button, mark} of options) {
+      const picked = answer.options.includes(id);
+      button.setAttribute("aria-pressed", String(picked));
+      mark.textContent = marks[+picked];
+    }
+    if (input && !answer.text && input.value.trim()) input.value = "";
+    renderActions(entry, submit);
+  }
+  return {box, changed};
 }
 
 function renderActions(entry, submit) {
@@ -99,8 +133,12 @@ function renderActions(entry, submit) {
     actionsNode.replaceChildren(el("span", "ask-note", "Answering…"));
     return;
   }
+  // Nothing to send where every answer is a tap.
+  const {questions} = request;
+  if (questions && answersAtOnce(questions) && !questions[0].free_text) return actionsNode.replaceChildren();
   const nodes = requestChoices(request).map(choice => {
     const button = el("button", `choice ${choice.decision}`, choiceLabel(request, choice));
+    button.disabled = !isAnswered(questions, entry.answers);
     button.onclick = () => submit(entry, choice);
     return button;
   });
@@ -121,8 +159,10 @@ function mountEntry(request, submit) {
     node,
     actionsNode,
   };
-  for (const question of request.questions || []) node.append(questionNode(question, entry));
+  const questions = (request.questions || []).map(question => questionNode(question, entry, submit));
+  node.append(...questions.map(({box}) => box));
   renderActions(entry, submit);
+  for (const {changed} of questions) changed();
   node.append(actionsNode);
   return entry;
 }
@@ -165,8 +205,8 @@ export function pendingView(root, onAnswer) {
         cursor = entry.node.nextSibling;
         if (entry.request === request) continue;
         entry.request = request;
-        renderActions(entry, submit);
         setDisabled(entry.node, request.answering || entry.busy);
+        renderActions(entry, submit);
       }
     }
   };

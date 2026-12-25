@@ -87,9 +87,10 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
       option.id = "command-" + index;
       option.append(el("span", "", name));
       option.classList.toggle("session", needs != null);
-      const about = el("small", "", project ? `${project} · ` : "command");
+      const about = el("small");
       if (needs) about.dataset.needs = needs;
-      if (why) about.append(needs ? el("b", "", why) : why);
+      about.append(el("span", "", project || "command"));
+      if (project && why) about.append(el("i", "", " · "), el(needs ? "b" : "i", "", why));
       option.append(about);
       option.onclick = () => run(index);
       return option;

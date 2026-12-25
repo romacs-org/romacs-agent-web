@@ -517,6 +517,46 @@ describe("romacs-agent-web browser smoke tests", () => {
     app.assertNoErrors();
   });
 
+  it("answers a question as Romacs asks it, which comes with no choices", async t => {
+    const app = await harness.openApp({viewport: MOBILE_VIEWPORT});
+    t.after(app.close);
+    const {page, relay} = app;
+    await page.click('[data-id="sess-claude"] .row-body');
+    const option = (id, label, description = null) => ({id, label, description});
+    const ask = (id, questions) => relay.pushPending("sess-claude", {handle: {id, run: 1}, kind: "question", choices: [], questions});
+    const answers = () => relay.calls("agents/answer").at(-1).params;
+    const name = {id: "q1", text: "Which name?", header: "Name", select: "one", free_text: true, options: [option("o1", "Meridian", "Short"), option("o2", "Halcyon")]};
+
+    // One question of one choice: a tap answers it.
+    ask("one", [name]);
+    await page.getByText("Short", {exact: true}).waitFor();
+    assert.equal(await page.locator("#pending .allow").isDisabled(), true);
+    await page.click("#pending .option");
+    await page.locator("#pending .ask").waitFor({state: "detached"});
+    assert.equal(answers().decision, "allow");
+    assert.deepEqual(answers().answers, {q1: {options: ["o1"], text: null}});
+
+    // Your own words, sent by Enter.
+    ask("own", [name]);
+    await page.fill("#pending .q-free", "Zenith");
+    await page.press("#pending .q-free", "Enter");
+    await page.locator("#pending .ask").waitFor({state: "detached"});
+    assert.deepEqual(answers().answers, {q1: {options: [], text: "Zenith"}});
+
+    // Several: sent once each has an answer.
+    ask("many", [name, {id: "q2", text: "Which hosts?", select: "many", free_text: false, options: [option("o1", "Forge"), option("o2", "Latchkey")]}]);
+    await page.fill("#pending .q-free", "Zenith");
+    await page.click("#pending .option:has-text('Halcyon')");
+    assert.equal(await page.inputValue("#pending .q-free"), "");
+    assert.equal(await page.locator("#pending .allow").isDisabled(), true);
+    await page.click("#pending .option:has-text('Forge')");
+    await page.click("#pending .option:has-text('Latchkey')");
+    await page.click("#pending .allow");
+    await page.locator("#pending .ask").waitFor({state: "detached"});
+    assert.deepEqual(answers().answers, {q1: {options: ["o2"], text: null}, q2: {options: ["o1", "o2"], text: null}});
+    app.assertNoErrors();
+  });
+
   it("opens a delegated thread above a tall pending question", async t => {
     const app = await harness.openApp({viewport: {width: 320, height: 568}});
     t.after(app.close);

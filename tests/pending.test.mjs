@@ -5,6 +5,7 @@ import {
   choiceLabel,
   createAnswers,
   formatPlan,
+  isAnswered,
   pendingHeadline,
   requestChoices,
   setAnswerText,
@@ -21,6 +22,8 @@ test("pure headline, plan formatting, and choice labels match protocol semantics
   assert.equal(formatPlan({steps: [1]}), '{\n  "steps": [\n    1\n  ]\n}');
 
   assert.deepEqual(requestChoices({}), [{decision: "allow"}, {decision: "deny"}]);
+  assert.deepEqual(requestChoices({kind: "question", choices: []}), [{decision: "allow"}]);
+  assert.equal(choiceLabel({kind: "question"}, {decision: "allow"}), "Send");
   assert.equal(choiceLabel({kind: "plan"}, {decision: "allow"}), "Proceed");
   assert.equal(choiceLabel({kind: "plan"}, {decision: "deny"}), "Keep planning");
   assert.equal(choiceLabel({kind: "approval"}, {decision: "allow"}), "Allow");
@@ -54,10 +57,15 @@ test("pure answer transitions isolate updates and preserve single vs multi-selec
   assert.deepEqual(m2.tags.options, ["a", "b"]);
   assert.deepEqual(m3.tags.options, ["b"]);
 
-  const t1 = setAnswerText(m3, "mode", "custom note");
-  const t2 = setAnswerText(t1, "mode", "");
-  assert.deepEqual(t1.mode, {options: ["safe"], text: "custom note"});
-  assert.deepEqual(t2.mode, {options: ["safe"], text: null});
+  // Romacs refuses two answers to a question of one choice.
+  const t1 = setAnswerText(m3, q1, " custom note ");
+  assert.deepEqual(t1.mode, {options: [], text: "custom note"});
+  assert.deepEqual(setAnswerText(t1, q1, "  ").mode, {options: [], text: null});
+  assert.deepEqual(toggleAnswerOption(t1, q1, "fast").mode, {options: ["fast"], text: null});
+  assert.deepEqual(setAnswerText(m3, q2, "c").tags, {options: ["b"], text: "c"});
+  assert.equal(isAnswered([q1, q2], t1), true);
+  assert.equal(isAnswered([q1, q2], initial), false);
+  assert.equal(isAnswered(undefined, null), true);
   assert.deepEqual(m3.mode.text, null);
 });
 
