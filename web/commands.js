@@ -41,7 +41,7 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
     const recent = all.filter(row => !waiting.has(row)).sort((a, b) => b.last_time - a.last_time);
     for (const row of [...waiting, ...recent]) {
       const path = projectOf(row), needs = waiting.has(row), state = stateOf(row)[0];
-      const why = needs && whyOf(row, {unread: isUnread(row)}) || state.toLowerCase();
+      const why = row.key !== "working" && whyOf(row, {unread: isUnread(row)}) || state.toLowerCase();
       add(titleOf(row), () => visit(row.id), {needs: needs && kindOf(row), project: labels.get(path), why, also: `${path} · ${state}`});
     }
     return items;
