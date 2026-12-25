@@ -167,11 +167,22 @@ pre.full { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--
 /* The composer, and what runs beside the session */
 .composer {
   flex: none; position: relative; z-index: 5;
-  width: 100%; max-width: calc(var(--column) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) 0.5rem;
+  width: 100%; max-width: calc(var(--column) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) max(0.625rem, env(safe-area-inset-bottom));
 }
 #composer { display: flex; flex-direction: column; max-height: 70dvh; }
-.composer-card { flex: none; border: 1px solid var(--card-edge); border-radius: var(--r); padding: 0 0.25rem 0 0.75rem; background: var(--card); }
-.composer-card:has(textarea:focus) { border-color: var(--card-selected-edge); }
+/* Romacs's floating composer: a rimmed card, lit while you write in it. */
+.composer-card { flex: none; border: 1px solid var(--rim); border-radius: 0.625rem; padding: 0 0.25rem 0 0.75rem; background: var(--card); }
+.composer-card:has(textarea:focus) { border-color: var(--accent); box-shadow: 0 0 0.75rem rgb(212 138 32 / 22%); }
+/* Its first line: what the session runs on, and what you can add. */
+.hud { display: flex; align-items: center; height: 2.5rem; font-size: var(--small); color: var(--note); }
+.hud .brand-mark { width: 1.125rem; height: 1.125rem; border-radius: 0.25rem; }
+.hud button { height: 2.75rem; }
+.hud button:hover { color: var(--ink); }
+.hud-tool { flex: none; display: grid; place-items: center; min-width: 2.75rem; }
+.chip { display: inline-flex; align-items: center; gap: 1ch; min-width: 0; padding: 0 0.625rem; white-space: nowrap; }
+.chip .name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.chip .caret { font-size: 0.75rem; }
+@media (max-width: 359px) { .chip :is(.provider, .effort) { display: none; } }
 #composer:has(.attach-chip) textarea { max-height: 15dvh; }
 .composer-stack { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-wrap: anywhere; }
 #pending, #queue { flex: none; }
@@ -234,7 +245,7 @@ button.worker:hover .name { text-decoration: underline; text-underline-offset: 3
   .composer-stack:has(#pending:not(:empty)) .activity { order: 1; }
 }
 /* A keyboard over a phone on its side leaves room for the composer alone. */
-@media (max-height: 300px) { .mode-line { display: none; } }
+@media (max-height: 300px) { .hud { display: none; } }
 @media (min-width: 768px) {
   textarea.prompt, .q-free { font-size: 0.9375rem; }
   .choice, button.worker, .activity-toggle, .activity-head { min-height: 2.125rem; }

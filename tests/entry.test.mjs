@@ -17,7 +17,8 @@ test("an entry always has something to say, and never its title twice", () => {
 });
 
 test("what needs you says so before anything else", () => {
-  assert.equal(aboutOf(row({key: "approval", reply: "Old words", activity: "Bash"})), "Needs approval: Bash");
+  assert.equal(aboutOf(row({key: "approval", reply: "Old words", activity: "Bash"})), "Wants to run Bash");
+  assert.equal(aboutOf(row({key: "approval", activity: "ExitPlanMode"})), "Presents its plan");
   assert.equal(statusOf(row({key: "waiting"}), 2), "2 threads need you · Waiting on its workers");
   assert.equal(aboutOf(row({key: "waiting", objective: "Ship"}), 1), "1 thread needs you · Waiting on its workers");
 });
@@ -30,6 +31,7 @@ test("why it needs you is a word or two, the most urgent first", () => {
   assert.equal(whyOf(row({key: "unstarted"})), "never started");
   assert.equal(whyOf(row(), {unread: true}), "replied");
   assert.equal(aboutOf(row({key: "question", reply: "Two names fit.", objective: "Ship"})), "Two names fit.");
+  assert.equal(aboutOf(row({key: "question", objective: "Ship"})), "Waits for your answer");
 });
 
 test("what goes on is a word or two, without a tool server's name", () => {

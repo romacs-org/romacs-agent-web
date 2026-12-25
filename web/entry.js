@@ -34,10 +34,12 @@ export const statusOf = (row, asking = 0) =>
 // else what it runs on.  Why it needs you stands beside its project.
 export function aboutOf(row, asking = 0) {
   const reply = plain(row.reply);
-  if (asking || row.key === "approval") return statusOf(row, asking);
+  if (asking) return statusOf(row, asking);
+  if (row.key === "approval") return row.activity === "ExitPlanMode" ? "Presents its plan" : `Wants to run ${activityOf(row) || "a tool"}`;
+  if (row.key === "question") return reply || "Waits for your answer";
   if (kindOf(row) === "failed") return reply || statusOf(row);
   const objective = plain(row.objective), after = objective === titleOf(row) ? "" : objective;
-  return ((OVER.has(row.key) || row.key === "question") && reply) || after || reply
+  return (OVER.has(row.key) && reply) || after || reply
     || [row.harness || row.provider, row.model].filter(Boolean).join(" · ") || stateOf(row)[0];
 }
 

@@ -18,8 +18,6 @@
 
   /* The frame */
   --header-line: #0c0c0c;
-  --mode-line: #50269a;
-  --mode-line-inactive: #141414;
   --prompt: #d2b580;
 
   /* What a state or a word means */
@@ -41,6 +39,7 @@
   --card-needs: #2a2011;    --card-needs-edge: #594d22;
   --card-failed: #2f1c1c;   --card-failed-edge: #5f372f;
   --popup: #0e0d09;
+  --rim: #5f411a;
 
   --r: 0.375rem;
   --column: 47rem;
@@ -89,26 +88,19 @@ textarea, input { caret-color: var(--cursor); }
   background: var(--header-line);
   border-bottom: 1px solid var(--rule);
 }
-.mode-line {
+/* What you can do here: the key lit, its label quiet, as under a Romacs panel. */
+.keys {
   flex: none; z-index: 10;
-  display: flex; align-items: center;
+  display: flex; align-items: center; justify-content: space-between;
   min-height: calc(var(--bar) + env(safe-area-inset-bottom));
   padding: 0 0.25rem env(safe-area-inset-bottom);
-  background: var(--mode-line); color: #e4d9bd;
+  background: var(--header-line); color: var(--note);
+  border-top: 1px solid var(--rule);
   font-size: 0.875rem;
 }
-.mode-line button { min-width: 2.75rem; height: var(--bar); padding: 0 0.625rem; }
-.mode-line button:hover, .mode-line button:focus-visible { background: rgb(255 255 255 / 12%); color: #fff; }
-.mode-line button:focus-visible { outline-offset: -2px; outline-color: #fff; }
-.mode-line button:active { background: rgb(255 255 255 / 20%); }
-.mx { font-weight: 700; }
-.compose { display: inline-flex; align-items: center; gap: 0.5rem; }
-.mode-tool { flex: none; display: grid; place-items: center; }
-.chip { display: inline-flex; align-items: center; gap: 0.625rem; min-width: 0; white-space: nowrap; }
-.chip .provider { opacity: 0.8; }
-@media (max-width: 359px) { .chip .provider { display: none; } }
-.chip .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
-.chip .caret { font-size: 0.75rem; }
+.keys button { display: inline-flex; align-items: center; gap: 1ch; height: var(--bar); padding: 0 0.625rem; }
+.keys button:hover { color: var(--ink); }
+kbd, .key { font: inherit; font-weight: 700; color: var(--working); }
 
 .icon { display: grid; place-items: center; width: 2.75rem; height: var(--bar); flex: none; color: var(--note); }
 .icon:hover { color: var(--ink); }
@@ -119,7 +111,7 @@ textarea, input { caret-color: var(--cursor); }
 }
 .link:hover { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
 
-.brand-mark { display: block; flex: none; width: 1.5rem; height: 1.5rem; border-radius: 0.375rem; }
+.brand-mark { display: block; flex: none; width: 1.5rem; height: 1.5rem; border-radius: 0.375rem; mix-blend-mode: lighten; }
 .brand-mark.big { width: 3.5rem; height: 3.5rem; border-radius: 0.875rem; }
 .brand-mark.draft-mark { width: 3rem; height: 3rem; border-radius: 0.75rem; margin: 0 auto; }
 
@@ -155,8 +147,8 @@ textarea, input { caret-color: var(--cursor); }
   background: var(--card); color: var(--ink); font-size: 0.875rem;
 }
 .btn:not(:disabled):hover { border-color: var(--card-selected-edge); background: var(--card-selected); }
-.btn.primary { background: var(--mode-line); border-color: var(--mode-line); color: #fff; font-weight: 700; }
-.btn.primary:not(:disabled):hover { border-color: var(--keyword); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
+.btn.primary:not(:disabled):hover { background: var(--prompt); border-color: var(--prompt); }
 
 .empty { padding: 2.5rem 1rem; text-align: center; color: var(--note); }
 .loading { animation: appear 0.2s ease 0.15s backwards; }
@@ -205,7 +197,6 @@ body:not([data-view="draft"]) #draft { display: none; }
 
 .empty-main { display: none; height: 100dvh; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; color: var(--note); }
 .empty-hint { font-size: var(--small); color: var(--shadow); }
-kbd { font: inherit; font-weight: 700; color: var(--accent); }
 .empty-hint kbd + kbd, .empty-hint kbd:not(:first-child) { margin-left: 1.5ch; }
 
 /* Popups */

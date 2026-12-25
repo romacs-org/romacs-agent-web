@@ -1,10 +1,10 @@
-/* The minibuffer: M-x opens it over the mode line, with its matches under it */
+/* M-x: a floating prompt at the foot of the page, with its matches under it */
 
 #commands {
   --keyboard: 0px;
-  position: fixed; inset: auto 0 var(--keyboard); width: 100%; max-width: none; margin: 0; padding: 0;
-  border: 0; border-top: 1px solid var(--card-selected-edge);
-  background: var(--bg); color: var(--ink);
+  position: fixed; inset: auto 0 calc(var(--keyboard) + 0.5rem); width: calc(100% - 1rem); max-width: var(--column); margin: 0 auto; padding: 0;
+  border: 1px solid var(--accent); border-radius: 0.625rem;
+  background: var(--popup); color: var(--ink);
 }
 #commands::backdrop { background: rgb(0 0 0 / 55%); }
 #commands header { display: flex; align-items: center; gap: 1ch; height: 3rem; padding-left: 0.875rem; }
@@ -14,7 +14,7 @@
 #commands button { flex: none; width: 2.75rem; height: 100%; color: var(--note); font-size: 1.25rem; }
 /* As high whatever it holds: the prompt stays where it is while you type.
    No higher than the keyboard leaves room for, under the prompt. */
-#commands ul { height: min(22rem, 46dvh, calc(100dvh - var(--keyboard) - 3.25rem)); margin: 0; padding: 0 0.375rem calc(0.375rem + env(safe-area-inset-bottom)); overflow-y: auto; list-style: none; }
+#commands ul { height: min(22rem, 46dvh, calc(100dvh - var(--keyboard) - 4.25rem)); margin: 0; padding: 0 0.375rem 0.375rem; overflow-y: auto; list-style: none; }
 #commands li {
   display: flex; align-items: baseline; justify-content: space-between; gap: 2ch;
   padding: 0.625rem 0.5rem; border-radius: var(--r); line-height: 1.5rem; white-space: nowrap; cursor: pointer;
