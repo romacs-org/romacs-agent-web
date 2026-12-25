@@ -73,7 +73,9 @@ lists every module for preloading, so add new ones there.
 
 - `style.css` names its colours after what they are for in Romacs and holds
   the values of its `rum` theme. Every inbox entry has three lines of fixed
-  height, and `tests/browser/inbox.test.mjs` holds it to that.
+  height, and `tests/browser/inbox.test.mjs` holds it to that. Romacs has no
+  mode line: what a page can do stands in a footer of keys or in the first
+  line of the composer.
 
 ## Inbox
 
@@ -87,16 +89,18 @@ one that needs you.
 A reply is unread when a turn ended that neither Romacs nor this browser has
 shown, and the session is no longer at work. Opening it reads it.
 Hold an entry, or right-click it, to mark it, pin it or rename it. Swipe it
-left to settle it. **Settle** in the header settles what is finished and read.
+left to settle it. **Settle** beside **Done** settles
+what is finished and read.
 
-In a session, the envelope counts the messages between agents in the turns
+In a session, the button with two arrows counts the messages between agents in the turns
 loaded. Tap it to narrow the transcript to them, and tap a name to open that
 session.
 
 ## Commands and media
 
-Tap **M-x** or press Alt+X or Ctrl/Cmd+K outside text fields. Type part of a command,
-project or session title. Use arrows or Ctrl+N/P to choose, Enter to
+Tap **M-x** or press Alt+X or Ctrl/Cmd+K outside text fields. It offers the
+sessions that need you, then the commands without a button on the page, then the
+other sessions. Type part of any command, project or session title. Use arrows or Ctrl+N/P to choose, Enter to
 run, and Escape or Ctrl+G to cancel. Ctrl/Cmd+Enter sends a message.
 
 With the inbox on screen, press `/` outside text fields, or Ctrl+S anywhere, to
