@@ -117,7 +117,7 @@ test("older pages use the negative from cursor once and keep concurrent events",
   const page = Promise.withResolvers();
   const client = {paged: async (method, params) => {
     if (method.endsWith("open")) return reply;
-    if (params.upto === 10) return {cursor, from: -50, units: [{seq: -42, events: []}]};
+    if (params.upto == null) return {cursor, from: -50, units: [{seq: -42, events: []}]};
     assert.equal(params.upto, -51);
     return page.promise;
   }};
@@ -150,8 +150,32 @@ test("reopening checks live state, reuses history and fills only a same-epoch ga
   assert.deepEqual(await visit(10), [10]);
   assert.deepEqual(await visit(11), [10, 11]);
   assert.deepEqual(await visit(12, "two"), [12]);
-  assert.deepEqual(reads, [{id: "s", upto: 10, turns: 3}, {id: "s", upto: 11, after: 10},
-    {id: "s", upto: 12, turns: 3}]);
+  // Each is asked with the open; only another run's is asked for again.
+  assert.deepEqual(reads, [{id: "s", turns: 3}, {id: "s", after: 10}, {id: "s", after: 10},
+    {id: "s", after: 11}, {id: "s", upto: 12, turns: 3}]);
+});
+
+test("the history is asked for with the open, and again when that one does not end where it does", async () => {
+  const visit = async beside => {
+    const asked = [];
+    const session = new Session("s", row);
+    const units = [{seq: 10, events: []}];
+    const loading = session.start({paged: async (method, {upto}) => {
+      asked.push([method.split(".").pop(), upto]);
+      return method.endsWith("open") ? reply : upto == null ? beside(units) : {cursor, units};
+    }});
+    assert.deepEqual(asked, [["open", undefined], ["history", undefined]], "nothing is waited for");
+    assert.equal(await loading, undefined);
+    assert.deepEqual(session.units, units);
+    assert.equal(session.complete, true);
+    return asked.slice(2);
+  };
+  const again = [["history", 10]];
+  assert.deepEqual(await visit(units => ({cursor, units})), []);
+  // A record came between the two: it is told live as well.
+  assert.deepEqual(await visit(units => ({cursor: {...cursor, seq: 11}, units: [...units, {seq: 11, events: []}]})), again);
+  // A Romacs that has to be told where to end.
+  assert.deepEqual(await visit(() => { throw Object.assign(new Error("upto"), {kind: "bad-params"}); }), again);
 });
 
 test("incomplete replay never seeds a history checkpoint", async () => {
@@ -175,10 +199,12 @@ test("returning to older turns keeps the reading position and joins live events 
   first.notify("agents/event", {revision: 1, seq: 11, events: []});
   first.remember(recent, 320);
   const reopened = new Session("s", row);
-  await reopened.start({paged: async method => {
-    assert.equal(method, "agents/session.open");
-    return {...reply, cursor: {...cursor, seq: 11}};
+  const asked = [];
+  await reopened.start({paged: async (method, params) => {
+    asked.push([method, params]);
+    return {...reply, cursor: {...cursor, seq: 11}, units: []};
   }}, null, recent);
+  assert.deepEqual(asked, [["agents/session.open", {id: "s"}], ["agents/session.history", {id: "s", after: 11}]]);
   assert.deepEqual(reopened.units.map(u => u.seq), [9, 10, 11]);
   assert.equal(recent.get("s").top, 320);
   assert.equal(reopened.from, 9);
@@ -186,6 +212,33 @@ test("returning to older turns keeps the reading position and joins live events 
   await fresh.start(client, null, recent);
   assert.equal(fresh.resumed, false);
   assert.equal(recent.get("s").top, null);
+});
+
+test("a history Romacs stops short is asked on to where the live events begin", async () => {
+  const ranges = [];
+  const ends = [4, 6, 8, 10];   // nothing to show between 6 and 8
+  const session = new Session("s", row);
+  await session.start({paged: async (method, {id: _, ...range}) => {
+    if (method.endsWith("open")) return reply;
+    ranges.push(range);
+    const seq = ends.shift();
+    return {cursor: {...cursor, seq}, units: seq === 8 ? [] : [{seq, events: []}], from: range.after ? null : 3};
+  }});
+  session.notify("agents/event", {revision: 1, seq: 11, events: []});
+  assert.deepEqual(ranges, [{turns: 3}, {upto: 10, after: 4}, {upto: 10, after: 6}, {upto: 10, after: 8}]);
+  assert.deepEqual(session.units.map(u => u.seq), [4, 6, 10, 11]);
+  assert.deepEqual([session.from, session.complete], [3, true]);
+});
+
+test("a history that gets no further is not asked for again", async () => {
+  let asked = 0;
+  const session = new Session("s", row);
+  await session.start({paged: async method => {
+    if (method.endsWith("open")) return reply;
+    asked++;
+    return {cursor: {...cursor, seq: 4}, units: [], from: null};
+  }});
+  assert.deepEqual([asked, session.complete], [2, false]);
 });
 
 test("a session drops what came before its own subscription", async () => {

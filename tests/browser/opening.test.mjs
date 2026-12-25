@@ -201,7 +201,7 @@ describe("opening a session", () => {
     for (const each of held) handle(...each);
     await page.getByText("a note since").waitFor();
     assert.equal(await page.locator("#events .entry").evaluateAll(nodes => nodes.filter(node => node.kept).length), 1);
-    assert.deepEqual(asked("history").slice(1).map(({params}) => [params.after, params.upto]), [[units(12), units(12) + 1]]);
+    assert.deepEqual(asked("history").slice(1).map(({params}) => [params.after, params.upto]), [[units(12), undefined]]);
     assertNoErrors();
   });
 

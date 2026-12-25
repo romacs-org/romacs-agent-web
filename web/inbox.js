@@ -97,32 +97,45 @@ function drawControls({needs, activeCount, settledCount}, {query, settledView}) 
   $("settled").hidden = !settledView && !settledCount;
 }
 
-// Where you are needed: a tap shows one project alone, another all again.
-function drawProjects({projects, project}, choose) {
-  const bar = $("project-bar"), all = {name: null, needs: 0};
-  const said = JSON.stringify([projects, project]);
-  bar.hidden = projects.length < 2;
+// What the inbox can be narrowed to: what is done with, a project, or both.
+// A tap narrows it, another widens it again.
+function drawFilters({projects, project}, done, choose) {
+  const bar = $("project-bar");
+  const said = JSON.stringify([projects, project, done]);
+  bar.hidden = !projects.length;
   if (bar.dataset.said === said) return;
   bar.dataset.said = said;
-  const focused = bar.contains(document.activeElement) && document.activeElement.dataset.project;
-  bar.replaceChildren(...[all, ...projects].map(({name, needs}) => {
+  const focused = document.activeElement, place = [...bar.children].indexOf(focused);
+  const filter = (name, pressed, narrowed) => {
     const button = el("button", "project");
-    button.append(el("span", "name", name ?? "All"));
+    button.append(el("span", "name", name));
     button.type = "button";
-    button.dataset.project = name ?? "";
-    button.setAttribute("aria-pressed", String(name === project));
-    if (name) button.dataset.hue = hueOf(name);
-    if (needs) button.append(el("span", "needs", String(needs)));
-    button.onclick = () => choose(name === project ? null : name);
+    button.setAttribute("aria-pressed", String(pressed));
+    button.onclick = () => choose(narrowed);
     return button;
-  }));
-  if (focused != null && focused !== false) [...bar.children].find(({dataset}) => dataset.project === focused)?.focus();
+  };
+  const buttons = [
+    filter("All", !project && !done, {only: null, done: false}),
+    filter("Done", done, {only: project, done: !done}),
+  ];
+  for (const {name, needs} of projects.length > 1 ? projects : []) {
+    const button = filter(name, name === project, {only: name === project ? null : name, done});
+    button.dataset.project = name;
+    button.dataset.hue = hueOf(name);
+    if (needs) button.append(el("span", "needs", String(needs)));
+    buttons.push(button);
+  }
+  bar.replaceChildren(...buttons);
+  if (place < 0) return;
+  const {project: whose} = focused.dataset;   // projects change places, All and Done do not
+  (whose ? buttons.find(({dataset}) => dataset.project === whose) ?? buttons[0] : buttons[place]).focus();
 }
 
-function emptyMessage({query, settledView, whole}, settledCount) {
+function emptyMessage({query, settledView, whole, done}, {settledCount, project}) {
   if (!whole) return "Catching up…";
   if (query) return "No matching sessions.";
   if (settledView) return "Nothing is settled.";
+  if (done) return project ? `No done sessions in ${project}.` : "No done sessions.";
   return settledCount ? "Inbox zero: all settled." : "No sessions.";
 }
 
@@ -175,7 +188,7 @@ export function makeInbox(root, {visit, settle, settleFinished, rowActions, redr
   let visible = new Map();
   // How far each list is shown: a search's from its first page again.
   const limits = new Map();
-  let searched = "", listed, only = null;   // ONLY: the one project shown
+  let searched = "", listed, only = null, done = false;   // the one project shown, and whether what is done with alone
   const more = el("button", "btn show-more");
   let reveal = null;   // the place of the first row "Show more" adds
   more.onclick = () => { reveal = visible.size; limits.set(listed, limits.get(listed) + PAGE); redraw(); };
@@ -197,7 +210,7 @@ export function makeInbox(root, {visit, settle, settleFinished, rowActions, redr
     searched = query;
     listed = query ? "search" : settledView;
     if (!limits.has(listed)) limits.set(listed, query ? SEARCH_PAGE : PAGE);
-    const view = buildListView(index, {query, settledView, only, isPinned, isOpen, isUnread, whole, limit: limits.get(listed)});
+    const view = buildListView(index, {query, settledView, only, done, isPinned, isOpen, isUnread, whole, limit: limits.get(listed)});
     if (!query && !settledView) only = view.project;
     const next = new Map();
     for (const entry of view.items) {
@@ -207,7 +220,7 @@ export function makeInbox(root, {visit, settle, settleFinished, rowActions, redr
       next.set(id, reusable(old, item) ? old : {item, node: row ? rowNode(item, actions) : headingNode(item, settleFinished)});
     }
     if (next.size) placeRows(root, visible, next);
-    else root.replaceChildren(el("p", "empty", emptyMessage(options, view.settledCount)));
+    else root.replaceChildren(el("p", "empty", emptyMessage({...options, done}, view)));
     visible = next;
     if (view.more) {
       more.textContent = `Show more · ${view.more} not shown`;
@@ -216,7 +229,7 @@ export function makeInbox(root, {visit, settle, settleFinished, rowActions, redr
     if (reveal != null) focusRow(rowNear([...next.values()], reveal));
     reveal = null;
     drawControls(view, options);
-    drawProjects(view, name => { only = name; root.scrollTop = 0; redraw(); });
+    drawFilters(view, done, narrowed => { ({only, done} = narrowed); root.scrollTop = 0; redraw(); });
     return {finished: view.finished, listed: view.items.filter(({row}) => row).map(({row}) => row)};
   }
   return {render, refreshTimes};

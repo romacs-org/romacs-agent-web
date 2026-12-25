@@ -100,15 +100,48 @@ describe("the inbox", () => {
 
   it("shows one project alone, and all again", async t => {
     const {page, relay, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT, hasTouch: true});
-    const names = () => page.locator("#project-bar .project").evaluateAll(all => all.map(node => [node.dataset.project, node.getAttribute("aria-pressed")]));
+    const names = () => page.locator("#project-bar .project").evaluateAll(all => all.map(node => [node.querySelector(".name").textContent, node.getAttribute("aria-pressed")]));
     const long = "a-project-with-a-very-long-directory-name-indeed";
-    assert.deepEqual(await names(), [["", "true"], ["server", "false"], [long, "false"]], "first where you are needed");
+    assert.deepEqual(await names(), [["All", "true"], ["Done", "false"], ["server", "false"], [long, "false"]], "first where you are needed");
     await page.locator(`.project[data-project="${long}"]`).tap();
     await page.waitForFunction(() => document.querySelectorAll("#rows .row").length === 1);
     assert.equal(await page.textContent("#needs"), "5 need you", "it still says what waits elsewhere");
     relay.pushRowChange("long", {key: "settled"});
     await entry(page, "talk").waitFor();   // its last session left: all show again
-    assert.equal(await page.locator("#project-bar").isVisible(), false);
+    assert.deepEqual(await names(), [["All", "true"], ["Done", "false"]], "one project is no choice");
+    assertNoErrors();
+  });
+
+  it("keeps the keyboard on a project that changes places", async t => {
+    const {page, relay, assertNoErrors} = await open(t);
+    const long = "a-project-with-a-very-long-directory-name-indeed";
+    const focused = () => page.evaluate(() => document.activeElement.dataset.project);
+    await page.locator('.project[data-project="server"]').focus();
+    relay.pushRowChange("long", {key: "question"});
+    await page.locator(`.project:nth-child(3)[data-project="${long}"]`).waitFor();   // both need you: by name
+    assert.equal(await focused(), "server");
+    assertNoErrors();
+  });
+
+  it("shows what is done alone, of one project too, and says when that is nothing", async t => {
+    const {page, relay, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT, hasTouch: true});
+    const long = "a-project-with-a-very-long-directory-name-indeed";
+    const button = name => page.locator("#project-bar .project", {hasText: name});
+    const headings = () => page.locator("#rows .section h3").allTextContents();
+    const places = () => page.locator("#project-bar .project").evaluateAll(all => all.map(node => node.offsetLeft));
+    const before = await places();
+    await button("Done").tap();
+    await page.waitForFunction(() => document.querySelectorAll("#rows .section").length === 1);
+    assert.deepEqual(await headings(), ["Done"]);
+    assert.equal(await button("Done").getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await places(), before, "a second tap finds each where it was");
+    await button(long).tap();
+    await page.waitForFunction(() => document.querySelectorAll("#rows .row").length === 1);
+    relay.pushRowChange("long", {key: "working"});
+    await page.locator("#rows").getByText(`No done sessions in ${long}.`).waitFor();
+    await button("All").tap();
+    await entry(page, "talk").waitFor();
+    assert.equal(await button("Done").getAttribute("aria-pressed"), "false");
     assertNoErrors();
   });
 

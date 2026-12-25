@@ -1,6 +1,8 @@
 import {createWorkers, applyWorkerEvent, reconcileWorkers, runningWorkers} from "./workers.js";
 
+const TURNS = 3;  // read at first, and by each Earlier
 const KEPT = 8;   // histories, at most 4000 units each
+const SPAN = 4000;   // the most records Romacs reads after a place
 
 const compatible = (a, b) => a && b && a.epoch === b.epoch && a.adapter === b.adapter;
 
@@ -70,7 +72,9 @@ export class Session {
 
   async start(client, previous, recent) {
     this.held = [];   // what came before this subscription is not of it
-    const reply = await client.paged("agents/session.open", {id: this.id}, ["pending", "queue", "answering"]);
+    const opened = client.paged("agents/session.open", {id: this.id}, ["pending", "queue", "answering"]);
+    this.askBeside(client, recent?.get(this.id));
+    const reply = await opened;
     this.cursor = reply.cursor;
     this.seq = reply.cursor.seq;
     this.revision = reply.revision;
@@ -94,6 +98,28 @@ export class Session {
     this.joined = true;
   }
 
+  // Ask for the history with the open, not a round trip after it, so to the
+  // session's end wherever that is.  A Romacs before 2026-12-26 has to be told
+  // where: it refuses, and `unitsOf' asks again once the open has said.
+  askBeside(client, saved) {
+    const after = saved?.cursor.seq;
+    const params = saved ? {id: this.id, after} : {id: this.id, turns: TURNS};
+    const reply = client.paged("agents/session.history", params, "units").catch(err => {
+      if (err.kind !== "bad-params") throw err;
+    });
+    reply.catch(() => {});   // heard where it is read, if the open leads there
+    this.beside = {after, reply};
+  }
+
+  async unitsOf(client, {upto, after}) {
+    const {beside} = this;
+    this.beside = null;
+    const reply = beside && beside.after === after ? await beside.reply : null;
+    if (reply?.cursor?.seq <= upto) return reply;   // else a record came between the two
+    const range = after == null ? {upto, turns: TURNS} : {upto, after};
+    return client.paged("agents/session.history", {id: this.id, ...range}, "units");
+  }
+
   // Only cache completed history reads. Live approvals, queue and worker
   // state must always come from session.open.
   async openHistory(client, recent) {
@@ -104,7 +130,7 @@ export class Session {
     if (saved && compatible(saved.cursor, this.cursor) && saved.cursor.seq <= seq) {
       const after = saved.cursor.seq;
       if (after === seq) history = saved.history;
-      else if (seq - after <= 4000) {
+      else if (seq - after <= SPAN) {
         const delta = await this.history(client, seq, after);
         if (!delta.reset && !delta.unsupported && delta.complete) {
           history = {...saved.history, units: [...saved.history.units, ...delta.units]};
@@ -141,14 +167,28 @@ export class Session {
     recent.delete(first);
   }
 
+  // Romacs stops a reply at 8 MiB of units: ask on from there, up to UPTO, for
+  // as long as that gets further.  A stretch may hold no units at all.
+  async readThrough(client, {upto, after}) {
+    const units = [];
+    let range = {upto, after}, from;
+    for (;;) {
+      const reply = await this.unitsOf(client, range), seq = reply.cursor?.seq;
+      if (reply.reset || (reply.cursor && !compatible(reply.cursor, this.cursor))) return {reset: true};
+      if (from === undefined) from = reply.from ?? null;
+      units.push(...reply.units);
+      if (!(seq < upto && seq > (range.after ?? -Infinity))) return {units, from, complete: seq === upto};
+      range = {upto: Math.min(upto, seq + SPAN), after: seq};
+    }
+  }
+
   async history(client, upto, after) {
     let complete = false;
-    const result = await loadHistory(async params => {
-      const reply = await client.paged("agents/session.history", params, "units");
-      if (reply.cursor && !compatible(reply.cursor, this.cursor)) return {reset: true};
-      complete = reply.cursor?.seq === upto;
-      return reply;
-    }, after == null ? {id: this.id, upto, turns: 3} : {id: this.id, upto, after});
+    const result = await loadHistory(async range => {
+      const read = await this.readThrough(client, range);
+      complete = !!read.complete;
+      return read;
+    }, {upto, after});
     return {...result, complete};
   }
 

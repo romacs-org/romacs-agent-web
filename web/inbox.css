@@ -39,7 +39,10 @@
 }
 .project .name { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; }
 .project:hover { border-color: var(--card-edge); background: var(--card); }
-.project[aria-pressed="true"] { background: var(--card-selected); border-color: var(--hue, var(--card-selected-edge)); font-weight: 700; }
+.project[aria-pressed="true"] { color: var(--hue, var(--ink)); background: var(--card-selected); border-color: var(--hue, var(--card-selected-edge)); font-weight: 700; }
+/* What is done with, or whose: two choices, a line between them */
+.project:not([data-project]) + [data-project] { position: relative; margin-left: 0.625rem; }
+.project:not([data-project]) + [data-project]::before { content: ""; position: absolute; left: -0.5625rem; height: 1rem; border-left: 1px solid var(--rule); }
 .needs { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* One shape for every entry: where it belongs, its model, why it needs you and

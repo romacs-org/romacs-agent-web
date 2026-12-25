@@ -83,6 +83,21 @@ test("one project can be shown alone, and each says how many of it need you", ()
   assert.equal(buildListView(rows, {only: "gone"}).project, null);
 });
 
+test("what is done with can be shown alone, of one project too", () => {
+  const rows = indexOf([
+    row("a", {cwd: "/home/alice/app"}), row("b", {key: "working", cwd: "/home/alice/app"}),
+    row("c", {key: "question", cwd: "/home/alice/mail"}), row("d", {cwd: "/home/alice/mail"}), row("e", {key: "failed", cwd: "/home/alice/web"}),
+  ]);
+  const view = buildListView(rows, {done: true});
+  assert.deepEqual(headings(view), [["Done", 2]]);
+  assert.deepEqual(entries(view).map(item => item.id).sort(), ["a", "d"]);
+  assert.deepEqual([view.needs, view.projects.length], [2, 3], "it still says what waits elsewhere");
+  assert.deepEqual(entries(buildListView(rows, {done: true, only: "mail"})).map(item => item.id), ["d"]);
+  assert.deepEqual(buildListView(rows, {done: true, only: "web"}).items, []);
+  // A search and the settled ones are lists of their own.
+  assert.deepEqual(entries(buildListView(rows, {done: true, query: "mail"})).length, 2);
+});
+
 test("an inbox that needs nothing of you says so", () => {
   assert.deepEqual(headings(buildListView(indexOf([row("a")]))), [["Nothing needs you", 0], ["Done", 1]]);
   assert.deepEqual(headings(buildListView(indexOf([row("a")]), {whole: false})), [["Catching up…", 0], ["Done", 1]]);

@@ -164,10 +164,11 @@ function projectsOf(entries, label) {
 export const PAGE = 100;
 
 // The entries to draw, in order.  Only the inbox itself has headings, items
-// with a `heading' and how many sessions it holds; ONLY narrows it to a project.
+// with a `heading' and how many sessions it holds; ONLY narrows it to a project
+// and DONE to what is done with.
 // Until the index is WHOLE nothing says that you are not needed.
 export function buildListView(index, {
-  query = "", settledView = false, only = null, isPinned = () => false, isOpen = () => false, isUnread = () => false,
+  query = "", settledView = false, only = null, done = false, isPinned = () => false, isOpen = () => false, isUnread = () => false,
   limit = PAGE, whole = true,
 } = {}) {
   const folded = Boolean(query), inbox = !folded && !settledView;
@@ -176,7 +177,7 @@ export function buildListView(index, {
   const found = sorted(selectRoots(index, {query, settledView}), rank);
   const projects = inbox ? projectsOf(found, label) : [];
   const project = projects.some(({name}) => name === only) ? only : null;
-  const matched = project ? found.filter(({row}) => label(row) === project) : found;
+  const matched = found.filter(entry => (!project || label(entry.row) === project) && (!inbox || !done || entry.rank === DONE));
   const held = new Map();
   for (const entry of matched) held.set(SECTIONS[entry.rank], (held.get(SECTIONS[entry.rank]) || 0) + 1);
 
@@ -184,7 +185,7 @@ export function buildListView(index, {
   const finished = inbox ? selected.map(({row}) => row)
     .filter(row => !index.live.get(row.id) && !isUnread(row) && isFinished(row, isPinned)) : [];
   let heading = null;
-  if (inbox && matched.length && !held.has("Needs you")) items.push({id: "# none", heading: whole ? "Nothing needs you" : "Catching up…", count: 0});
+  if (inbox && !done && matched.length && !held.has("Needs you")) items.push({id: "# none", heading: whole ? "Nothing needs you" : "Catching up…", count: 0});
   for (const entry of selected) {
     const name = SECTIONS[entry.rank];
     if (inbox && name !== heading) {

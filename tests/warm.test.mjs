@@ -25,7 +25,7 @@ function rig({fail = false, current = () => null} = {}) {
 test("sessions are read one at a time, and each is done with once its close is answered", async () => {
   const {calls, recent, closes, warm} = rig();
   warm.want([row("a"), row("b")]);
-  assert.deepEqual(calls, ["open a"]);
+  assert.deepEqual(calls, ["open a", "history a"]);
   await settle();
   assert.deepEqual(calls, ["open a", "history a", "close a", "open b", "history b", "close b"]);
   assert.deepEqual([...recent.keys()], ["a", "b"]);
@@ -46,11 +46,11 @@ test("a session is fetched again only once it has changed, or on another connect
   assert.equal(await go(row("a")), 3);
   assert.equal(await go(row("a")), 0);
   assert.equal(await go(row("a", {key: "working"})), 0);
-  assert.equal(await go(row("a", {key: "approval", pending: 1})), 2);   // what it has is still good
-  assert.equal(await go(row("a", {done_seq: 6})), 2);
+  assert.equal(await go(row("a", {key: "approval", pending: 1})), 3);
+  assert.equal(await go(row("a", {done_seq: 6})), 3);
   assert.equal(await go(row("a", {done_seq: 6})), 0);
   warm.forget();
-  assert.equal(await go(row("a", {done_seq: 6})), 2);
+  assert.equal(await go(row("a", {done_seq: 6})), 3);
 });
 
 test("the open session is left alone, and a failure is not asked again", async () => {
@@ -65,6 +65,6 @@ test("the open session is left alone, and a failure is not asked again", async (
   await settle();
   failing.warm.want([row("a")]);
   await settle();
-  assert.deepEqual(failing.calls, ["open a", "close a"]);
+  assert.deepEqual(failing.calls, ["open a", "history a", "close a"]);
   assert.equal(failing.recent.size, 0);
 });
