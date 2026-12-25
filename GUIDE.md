@@ -44,22 +44,35 @@ phone ──https──▶ tailscale serve ──▶ server.py ──/agents─�
 ```
 
 The server uses the Python standard library. The browser loads ES modules
-directly from `web/`. There is no build step. Text files are sent
-compressed, and a reload fetches only files that changed. `index.html`
-lists every module for preloading, so add new ones there.
+directly from `web/`. There is no build step. `index.html` lists every
+module for preloading, so add new ones there.
+
+Little is sent. Text files are compressed. The page names its scripts, styles
+and fonts by release (`/v/…/app.js`), a hash of the files as they are, so a
+browser keeps them until one changes and a reload fetches the page alone.
+Files in `web/` name each other by relative paths for this to work. The relay
+sends plain WebSocket frames, and `server.py` compresses them for the browser:
+a list of thousands of sessions takes a tenth of its size. Changes to
+`web/` show on a reload, those to Python once `romacs-tailnet.service` restarts.
+
+Each font face is two files: the characters nearly every page shows, and
+the rest, fetched once needed. To show another character of the second kind on
+every page, cut both again with fontTools' `pyftsubset` from Iosevka and give
+`style.css` the same `unicode-range`.
 
 - `server.py` listens on `$XDG_RUNTIME_DIR/romacs-tailnet/http.sock`,
   serves the client and pipes WebSocket traffic to `romacs-relay`.
-  `media.py` handles local files and byte ranges. `workflows.py` reads
-  workflow journals.
+  `deflate.py` compresses that traffic. `media.py` handles local files and
+  byte ranges. `workflows.py` reads workflow journals.
 - `app.js` connects navigation and user actions to the service.
   `protocol.js` handles transport. `session.js` merges paged history,
   live events and the worker roster for the open conversation.
-- `feed.js` keeps the list of sessions in step with Romacs.
+- `feed.js` keeps the list of sessions in step with Romacs. It shows the
+  saved copy before Romacs answers, and a first page while the rest comes.
 - `list.js` derives the inbox's sections, order and labels from session
   snapshots, `entry.js` the words of one entry. `seen.js` says what is unread.
   `indexRows` reads every session, so `feed.js` keeps its result until
-  `put` changes one. `buildListView` runs on each paint and letter
+  `put` changes one, and the projects' names until a directory does. `buildListView` runs on each paint and letter
   searched, and reads only the roots.
   `inbox.js` updates the corresponding DOM rows. Replace changed row
   objects instead of mutating them so the inbox can reuse unchanged rows.
@@ -148,9 +161,9 @@ Markdown links. The agent needs access to those paths and suitable tools.
 ## Browser storage
 
 The browser stores the project picker and an inbox snapshot in
-IndexedDB. This includes session titles, paths and activity. After the
-service confirms its generation, the client can show the saved inbox
-while fetching changes since its revision. Clearing site data removes
+IndexedDB. This includes session titles, paths and activity. The saved
+inbox shows at once. If the service confirms its generation, the client
+fetches the changes since its revision, else the list anew. Clearing site data removes
 the snapshots. If storage is unavailable the client requests the full list.
 
 What you read, mark and pin is kept in this browser alone: Romacs does not

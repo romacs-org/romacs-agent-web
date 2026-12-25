@@ -1,25 +1,30 @@
 """Serve the Romacs phone client on the tailnet.
 
 Tailscale Serve proxies https://HOST/ to this process's Unix socket.  The
-client's static files come from this directory.  /agents is piped, byte for
-byte, to romacs-relay, which checks the caller's tailnet login and origin and
-speaks the Romacs agents protocol (romacs-agents/1) over a WebSocket.
+client's static files come from this directory.  /agents is piped to
+romacs-relay, which checks the caller's tailnet login and origin and speaks
+the Romacs agents protocol (romacs-agents/1) over a WebSocket.  Its frames are
+compressed on their way to a browser that can read them (deflate.py).
 """
 import fcntl
 import gzip
+import hashlib
 import json
 import os
+import re
 import selectors
 import socket
 import socketserver
 import subprocess
 import sys
 import threading
+import zlib
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import deflate
 import media
 import workflows
 
@@ -42,7 +47,6 @@ TYPES = {
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".woff2": "font/woff2",
-    ".frag": "text/plain; charset=utf-8",
 }
 COMPRESSIBLE = TYPES.keys() - {".png", ".woff2"}
 
@@ -51,9 +55,26 @@ resolve_image_file = media.resolve_image_file
 read_exact = media.read_exact
 
 
+# The page asks for its scripts, styles and fonts under /v/RELEASE/, where a
+# browser keeps them for good: a reload asks for the page alone.  They name
+# each other by relative paths, so the whole release comes from one place.
+RELEASED = re.compile(r"^/v/([0-9a-f]+)/")
+RELEASABLE = re.compile(rb'(href|src)="/([\w.-]+\.(?:js|css|woff2|svg))"')
+
+
+def current_release(web_root=WEB):
+    """A name for the files as they are now: any change makes another."""
+    files = sorted((file.name, stat.st_mtime_ns, stat.st_size) for file in web_root.iterdir() for stat in [file.stat()])
+    return hashlib.sha256(repr(files).encode()).hexdigest()[:12]
+
+
+def released_page(page, release):
+    return RELEASABLE.sub(rb'\1="/v/%s/\2"' % release.encode(), page)
+
+
 def static_file(request_path, web_root=WEB):
     """Resolve a request path to (file, mime) inside web_root, or None."""
-    rel = request_path.split("?", 1)[0].lstrip("/") or "index.html"
+    rel = RELEASED.sub("/", request_path.split("?", 1)[0]).lstrip("/") or "index.html"
     file = (web_root / rel).resolve()
     if file.parent != web_root.resolve() or file.suffix not in TYPES or not file.is_file():
         return None
@@ -61,9 +82,12 @@ def static_file(request_path, web_root=WEB):
 
 
 @lru_cache(maxsize=128)
-def gzipped(file, version):
-    """FILE's bytes compressed, kept until its VERSION changes."""
-    return gzip.compress(file.read_bytes())
+def static_body(file, version, release, compress):
+    """What to send of FILE, kept until its VERSION or the RELEASE changes."""
+    body = file.read_bytes()
+    if release:
+        body = released_page(body, release)
+    return gzip.compress(body) if compress else body
 
 
 def shutdown_write(sock):
@@ -73,8 +97,23 @@ def shutdown_write(sock):
         pass
 
 
-def bridge(client, relay):
-    """Copy bytes both ways until both halves close or either errors."""
+def read_head(sock, limit=65536):
+    """Read an HTTP head: its bytes, and any that came after it."""
+    data = b""
+    while b"\r\n\r\n" not in data and len(data) < limit:
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    head, end, rest = data.partition(b"\r\n\r\n")
+    return head + end, rest
+
+
+def bridge(client, relay, recode):
+    """Copy bytes both ways until both halves close or either errors.
+
+    RECODE maps a side to what its bytes go through, if anything.
+    """
     peers = {client: relay, relay: client}
     with selectors.DefaultSelector() as sel:
         sel.register(client, selectors.EVENT_READ)
@@ -84,7 +123,7 @@ def bridge(client, relay):
                 src = key.fileobj
                 dst = peers[src]
                 try:
-                    chunk = src.recv(65536)
+                    chunk = src.recv(262144)
                 except OSError:
                     return
                 if not chunk:
@@ -92,8 +131,8 @@ def bridge(client, relay):
                     shutdown_write(dst)
                     continue
                 try:
-                    dst.sendall(chunk)
-                except OSError:
+                    dst.sendall(recode[src](chunk) if src in recode else chunk)
+                except (OSError, ValueError, zlib.error):
                     return
 
 
@@ -139,8 +178,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def serve_static(self, file, mime, *, head_only):
         """Send FILE, or 304 when the client's copy is current."""
-        stat = file.stat()
+        stat, release = file.stat(), current_release()
         version = f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
+        is_page = file.suffix == ".html"
+        if is_page:
+            version = release   # it names the others
+        # Asked for by an older name, the file is not that release's to keep.
+        asked = RELEASED.match(self.path)
+        cache = "private, max-age=31536000, immutable" if asked and asked[1] == release else "no-cache"
         headers = {}
         compress = False
         if file.suffix in COMPRESSIBLE:
@@ -149,11 +194,11 @@ class Handler(BaseHTTPRequestHandler):
         headers["ETag"] = f'"{version}-gz"' if compress else f'"{version}"'
         held = self.headers.get("If-None-Match", "").split(",")
         if headers["ETag"] in (tag.strip().removeprefix("W/") for tag in held):
-            return self.send_head(304, mime, None, headers=headers)
+            return self.send_head(304, mime, None, cache=cache, headers=headers)
         if compress:
             headers["Content-Encoding"] = "gzip"
-        body = gzipped(file, version) if compress else file.read_bytes()
-        self.reply(200, body, mime, headers=headers, head_only=head_only)
+        body = static_body(file, version, release if is_page else None, compress)
+        self.reply(200, body, mime, cache=cache, headers=headers, head_only=head_only)
 
     def drain_remaining(self, remaining):
         if 0 < remaining <= 65536:
@@ -263,6 +308,17 @@ class Handler(BaseHTTPRequestHandler):
         if code >= 400:
             shutdown_write(self.connection)
 
+    def agree_to_compress(self, relay):
+        """Pass on RELAY's answer to an upgrade: what each side's frames then go through."""
+        answer, frames = read_head(relay)
+        if answer.split(b" ")[1:2] != [b"101"]:
+            self.connection.sendall(answer + frames)
+            return {}
+        recode = {self.connection: deflate.Inflate(), relay: deflate.Deflate()}
+        agreed = f"Sec-WebSocket-Extensions: {deflate.EXTENSION}\r\n\r\n".encode()
+        self.connection.sendall(answer.removesuffix(b"\r\n") + agreed + recode[relay](frames))
+        return recode
+
     def pipe(self):
         """Hand the WebSocket upgrade to the relay and bridge until closed."""
         relay = socket.socket(socket.AF_UNIX)
@@ -273,10 +329,14 @@ class Handler(BaseHTTPRequestHandler):
             relay.close()
             return self.reply(502, b"romacs-relay is not running\n", "text/plain")
         self.close_connection = True
+        # The relay does not compress, so that part is between the browser and us.
+        compress = deflate.offered(self.headers.get("Sec-WebSocket-Extensions", ""))
+        del self.headers["Sec-WebSocket-Extensions"]
         head = self.requestline + "\r\n" + "".join(f"{k}: {v}\r\n" for k, v in self.headers.items()) + "\r\n"
         try:
             relay.sendall(head.encode("latin-1"))
-            bridge(self.connection, relay)
+            recode = self.agree_to_compress(relay) if compress else {}
+            bridge(self.connection, relay, recode)
         except OSError:
             pass
         finally:

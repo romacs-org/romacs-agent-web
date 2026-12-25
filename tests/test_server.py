@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
+import deflate
 import server
 
 server_static_file = server.static_file
@@ -303,9 +304,65 @@ class ServerIntegrationTest(unittest.TestCase):
         status, _, _ = parse_response(send_http(self.http_sock, bad_get))
         self.assertEqual(status, 404)
 
+    def test_a_release_is_kept_for_good_and_the_page_names_it(self):
+        def get(path, extra=""):
+            request = f"GET {path} HTTP/1.1\r\nTailscale-User-Login: owner@example\r\n{extra}\r\n"
+            return parse_response(send_http(self.http_sock, request.encode()))
+
+        _, head, page = get("/")
+        self.assertIn(b"Cache-Control: no-cache", head)
+        release = server.current_release()
+        self.assertIn(f'src="/v/{release}/app.js"'.encode(), page)
+        self.assertNotRegex(page, rb'(href|src)="/[\w.-]+\.(js|css|woff2)"')
+        _, head, body = get(f"/v/{release}/app.js")
+        self.assertIn(b"immutable", head)
+        self.assertEqual(body, (server.WEB / "app.js").read_bytes())
+        # A name from before a change gets the file, not for keeps.
+        status, head, _ = get("/v/0123456789ab/app.js")
+        self.assertEqual(status, 200)
+        self.assertIn(b"Cache-Control: no-cache", head)
+        self.assertEqual(get(f"/v/{release}/../server.py")[0], 404)
+        with patch.object(server, "current_release", return_value="feedfeedfeed"):
+            _, head, page = get("/", f'If-None-Match: "{release}"\r\n')
+            self.assertIn(b"/v/feedfeedfeed/app.js", page)
+
     def test_502_when_relay_missing(self):
         resp = send_http(self.http_sock, b"GET /agents HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
         self.assertTrue(resp.startswith(b"HTTP/1.0 502 "))
+
+    def test_compresses_for_a_browser_that_offers_and_not_for_the_relay(self):
+        text, asked = b'{"rows":[]}' * 9000, []
+
+        def fake_relay(listener):
+            conn, _ = listener.accept()
+            with conn:
+                head, rest = server.read_head(conn)
+                asked.append(head)
+                conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n")
+                conn.sendall(deflate.frame(0x81, text))
+                while len(rest) < 11:
+                    rest += conn.recv(4096)
+                asked.append(rest)
+
+        with socket.socket(socket.AF_UNIX) as listener, socket.socket(socket.AF_UNIX) as client:
+            listener.bind(str(self.relay_sock))
+            listener.listen(1)
+            relay = threading.Thread(target=fake_relay, args=(listener,), daemon=True)
+            relay.start()
+            client.settimeout(3)
+            client.connect(str(self.http_sock))
+            client.sendall(b"GET /agents HTTP/1.1\r\nUpgrade: websocket\r\n"
+                           b"Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\n\r\n")
+            head, frames = server.read_head(client)
+            self.assertIn(b"\r\nSec-WebSocket-Extensions: permessage-deflate\r\n", head)
+            frames = bytearray(frames)
+            while (taken := deflate.take_frame(frames)) is None:
+                frames += client.recv(65536)
+            self.assertLess(len(taken[1]), len(text) // 50)
+            client.sendall(deflate.frame(0x81, b"hello", mask=True))
+            relay.join(timeout=3)
+        self.assertNotIn(b"Extensions", asked[0])
+        self.assertEqual(asked[1], deflate.frame(0x81, b"hello", mask=True))
 
     def test_pipes_upgrade_and_pipelined_frames_cleanly(self):
         received = []
