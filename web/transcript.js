@@ -136,6 +136,7 @@ export function makeTranscript({scroller, events, latest, visit, filled}) {
   // as one takes to draw: have them loaded while nothing is.
   setTimeout(() => {
     const sample = el("p", "visually-hidden");
+    sample.ariaHidden = "true";
     sample.append(el("i", null, "a"), "💭");
     document.body.append(sample);
     setTimeout(() => sample.remove(), 1000);
