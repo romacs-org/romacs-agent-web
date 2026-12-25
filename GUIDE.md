@@ -187,12 +187,19 @@ Claude's journal format. It leaves the board and editor state alone.
 
 ## Checks
 
-From the checkout, use Python 3.10+ and a recent Node.js (22.12+).
+From the checkout, use Python 3.10+, a recent Node.js (22.12+) with `npx`,
+and `uvx`. The first run downloads ESLint and Ruff, at the versions `check` names.
 
 ```sh
-python3 -m unittest discover -s tests
-node --test tests/*.test.mjs
+git config core.hooksPath hooks   # once: run the checks before each commit
+./check                           # lint and the fast tests, in seconds
+./check browser                   # the Chromium tests as well
 ```
+
+The modules that decide things are pure: they take values and return values.
+`eslint.config.mjs` lists them and refuses the page, storage, network, timers
+and clock there, and imports of any module off the list. Put a new decision
+in one of them and keep the effect in its caller.
 
 Test formatting, state transitions and protocol payloads with plain data.
 Use the [Chromium tests](tests/browser/README.md) for focus, gestures,
