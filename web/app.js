@@ -17,7 +17,8 @@ import {pasteText} from "./clipboard.js";
 
 import {cached, save} from "./cache.js";
 import {connect, uuid} from "./protocol.js";
-import {stateOf, isSettled, indexRows, needsYou} from "./list.js";
+import {stateOf, isSettled, indexRows, needsYou, projectLabels, projectOf} from "./list.js";
+import {hueOf} from "./hues.js";
 import {Chat} from "./chat.js";
 import {buildAnswerPayload, pendingView} from "./pending.js";
 import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from "./models.js";
@@ -429,6 +430,16 @@ function redraw() {
   renderActivity(open, rows);
 }
 
+// The open session's project, as the inbox names it.  Reading every directory
+// again is for another session or another list, not for each event.
+let place = null;
+function placeOf(row) {
+  if (place?.cwd !== row.cwd || place.count !== rows.size) {
+    place = {cwd: row.cwd, count: rows.size, name: projectLabels([...rows.values(), row]).get(projectOf(row))};
+  }
+  return place.name;
+}
+
 function drawMeta() {
   const row = open && (open.row || rows.get(open.id));
   $("title").textContent = row ? titleOf(row) : "";
@@ -440,6 +451,12 @@ function drawMeta() {
     if (row.activity) {
       state.title = row.activity;
       state.append(el("span", "detail", ": " + activityOf(row)));
+    }
+    const project = placeOf(row);
+    if (project) {
+      const where = el("span", "place", project);
+      where.dataset.hue = hueOf(project);
+      meta.push(where, el("span", "sep", "·"));
     }
     meta.push(dot(row), state);
     if (outstanding) meta.push(el("span", "sep", "·"), el("span", "pending-count", `${outstanding} subagent${outstanding === 1 ? "" : "s"} pending`));

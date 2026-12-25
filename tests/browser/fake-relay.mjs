@@ -380,7 +380,7 @@ export class FakeRelay {
             this.pushEvent(session.row.id, [
               {type: "delta", text: `Ack: ${params.text}`},
               {type: "message-end"},
-              {type: "done"},
+              {type: "done", duration: 3, time: Math.floor(Date.now() / 1000)},
             ]);
           });
         }

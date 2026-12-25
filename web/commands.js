@@ -1,4 +1,4 @@
-import {needsYou, projectLabels, projectOf, stateOf} from "./list.js";
+import {kindOf, needsYou, projectLabels, projectOf, stateOf} from "./list.js";
 import {titleOf, whyOf} from "./entry.js";
 import {el} from "./dom.js";
 
@@ -14,11 +14,11 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
   function commands() {
     const view = document.body.dataset.view;
     const items = [];
-    const add = (name, run, {detail = "", also = "", needs = false, onPage = false} = {}) =>
+    const add = (name, run, {detail = "", also = "", needs = null, onPage = false} = {}) =>
       items.push({name, run, detail, needs, onPage, text: `${name} ${detail} ${also}`.toLowerCase()});
     const onPage = {onPage: true};
     const click = id => () => document.getElementById(id).click();
-    if (view !== "draft") add("New session", click("new"));
+    if (view !== "draft") add("New session", click("new"), {onPage: view === "list"});
     if (view !== "list") {
       const prefix = view === "draft" ? "draft-" : "";
       add("Inbox", inbox, onPage);
@@ -39,7 +39,7 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
     for (const row of [...waiting, ...recent]) {
       const project = projectOf(row), needs = waiting.has(row), state = stateOf(row)[0];
       const why = needs && whyOf(row, {unread: isUnread(row)}) || state.toLowerCase();
-      add(titleOf(row), () => visit(row.id), {needs, detail: `${labels.get(project)} · ${why}`, also: `${project} · ${state}`});
+      add(titleOf(row), () => visit(row.id), {needs: needs && kindOf(row), detail: `${labels.get(project)} · ${why}`, also: `${project} · ${state}`});
     }
     return items;
   }
@@ -65,7 +65,7 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
     const words = input.value.toLowerCase().trim().split(/\s+/);
     const found = all.filter(({text, onPage}) => words[0] ? words.every(word => text.includes(word)) : !onPage);
     choices = found.slice(0, 60);
-    dialog.querySelector(".of").textContent = `${found.length}/${all.length}`;
+    dialog.querySelector(".of").textContent = words[0] ? `${found.length}/${all.length}` : String(found.length);
     input.setAttribute("aria-expanded", String(choices.length > 0));
     input.removeAttribute("aria-activedescendant");
     list.replaceChildren(...choices.map(({name, detail, needs}, index) => {
@@ -73,7 +73,12 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
       option.role = "option";
       option.id = "command-" + index;
       option.append(el("span", "", name));
-      if (detail) option.append(el("small", needs ? "needs" : "", detail));
+      option.classList.toggle("session", needs != null);
+      if (detail) {
+        const about = el("small", "", detail);
+        if (needs) about.dataset.needs = needs;
+        option.append(about);
+      }
       option.onclick = () => run(index);
       return option;
     }));

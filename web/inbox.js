@@ -78,7 +78,8 @@ function rowNode({row, project, projectLabel, depth, kidCount, asking, unfolded,
 
   node.append(dot(row, kind), body);
   if (kidCount && !context) node.append(foldButton(row, kidCount, unfolded, fold));
-  if (!depth && !context) node.append(settleButton(row, settle));
+  // Beside "approve" a tick would read as the answer.
+  if (!depth && !context && kind !== "you") node.append(settleButton(row, settle));
   node.onclick = () => visit(row.id);
   const showActions = () => rowActions(row, project + " · " + status);
   node.addEventListener("contextmenu", showActions);

@@ -178,16 +178,21 @@ body:not([data-view="draft"]) #draft { display: none; }
 #meta > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #meta .dot { overflow: visible; }
 #meta .pending-count, .sep { flex: none; }
+#meta .place { flex: none; max-width: 20ch; color: var(--hue); }
 .sep { color: var(--shadow); }
 .parent { flex: 0 1 auto; min-width: 6ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--link); }
 .parent:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 480px) {
   #meta:has(.pending-count) .detail { display: none; }
 }
+@media (max-width: 359px) {
+  #meta .detail { display: none; }
+  #meta .place { max-width: 12ch; }
+}
 
 .draft-center {
   flex: 1; min-height: 0; overflow-y: auto;
-  display: flex; flex-direction: column; justify-content: safe center; gap: 1.25rem; padding: 1.5rem 0;
+  display: flex; flex-direction: column; gap: 1.25rem; padding: 18dvh 0 1.5rem;
 }
 .draft-hero { padding: 0 var(--gutter); text-align: center; color: var(--note); font-weight: 400; font-size: 1.125rem; overflow-wrap: anywhere; }
 .nowrap { display: inline-block; max-width: 100%; }

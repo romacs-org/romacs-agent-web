@@ -92,7 +92,7 @@ describe("the inbox", () => {
     const {page, relay, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT, hasTouch: true});
     const names = () => page.locator("#project-bar .project").evaluateAll(all => all.map(node => [node.dataset.project, node.getAttribute("aria-pressed")]));
     const long = "a-project-with-a-very-long-directory-name-indeed";
-    assert.deepEqual(await names(), [["", "true"], [long, "false"], ["server", "false"]]);
+    assert.deepEqual(await names(), [["", "true"], ["server", "false"], [long, "false"]], "first where you are needed");
     await page.locator(`.project[data-project="${long}"]`).tap();
     await page.waitForFunction(() => document.querySelectorAll("#rows .row").length === 1);
     assert.equal(await page.textContent("#needs"), "5 need you", "it still says what waits elsewhere");
@@ -222,11 +222,12 @@ describe("the inbox", () => {
     const {page, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT});
     await entry(page, "talk").locator(".row-body").click();
     await page.locator("#events .message").first().waitFor();
+    assert.match(await page.textContent("#meta"), /^server\s*·\s*Completed$/, "it says where it belongs");
     await page.click("#thread .mx");
     const names = await page.locator("#completions li > span").allTextContents();
     assert.ok(!names.includes("Choose model"), "it has a button on the page");
     assert.equal(names[names.indexOf("Jump to latest") + 1], "Deploy the site");
-    assert.match(await page.locator("#completions .needs").first().textContent(), / · approve$/);
+    assert.match(await page.locator("#completions [data-needs]").first().textContent(), / · approve$/);
     await page.fill("#command-query", "choose mod");
     assert.deepEqual(await page.locator("#completions li > span").allTextContents(), ["Choose model"]);
     assertNoErrors();

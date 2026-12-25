@@ -160,14 +160,15 @@ function flatten(root, {index, folded, inbox, isOpen, isUnread, rank}, out) {
   visit(root, 0, inbox && isSettled(root));
 }
 
-// The projects of ENTRIES by name, and how many of each need you.
+// The projects of ENTRIES and how many of each need you, those first.
 function projectsOf(entries, label) {
   const needs = new Map();
   for (const {row, rank} of entries) {
     const name = label(row);
     needs.set(name, (needs.get(name) || 0) + (rank <= ENDED));
   }
-  return [...needs].map(([name, count]) => ({name, needs: count})).sort((a, b) => a.name.localeCompare(b.name));
+  return [...needs].map(([name, count]) => ({name, needs: count}))
+    .sort((a, b) => (b.needs > 0) - (a.needs > 0) || a.name.localeCompare(b.name));
 }
 
 // Rows drawn at first, and by each "Show more".
