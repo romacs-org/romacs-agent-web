@@ -5,7 +5,7 @@ const PURE = ["list", "media", "messages", "output", "rows", "session", "text-wi
 
 const globals = names => Object.fromEntries(names.split(" ").map(name => [name, "readonly"]));
 const BROWSER = globals(["AbortController addEventListener cancelAnimationFrame clearTimeout confirm console crypto",
-  "dispatchEvent document Event EventTarget fetch getComputedStyle getSelection history Image indexedDB",
+  "dispatchEvent document Event EventTarget fetch getComputedStyle getSelection history IDBObjectStore Image indexedDB",
   "innerHeight innerWidth KeyboardEvent localStorage location matchMedia MutationObserver navigator",
   "performance queueMicrotask requestAnimationFrame ResizeObserver scrollTo scrollY setInterval",
   "setTimeout StorageEvent structuredClone URL visualViewport WebSocket window"].join(" "));

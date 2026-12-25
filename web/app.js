@@ -50,7 +50,8 @@ const renderActivity = activityPanel($("activity"), {
 });
 let selectedSkills = [];
 let canComplete = false;
-let welcomed = false;            // Romacs said hello, and the saved list is in: a session can be followed
+let hello = null;                // what Romacs said on this connection
+let welcomed = false;            // and the saved list is in: a session can be followed
 const client = connect({onWelcome: welcome, onNotify: notify, onState: connectionState});
 const feed = makeFeed(client, {
   whole: () => pruneSeen(rows), changed: refreshActivity, draw: drawList, drawSoon: drawPaced,
@@ -60,6 +61,7 @@ const {rows} = feed;
 function connectionState(state, err) {
   if (state === "closed" || state === "failed") {
     canComplete = welcomed = false;
+    hello = null;
     invalidate();
     newChat.invalidate();
   }
@@ -69,8 +71,11 @@ function connectionState(state, err) {
 }
 
 async function welcome(reply) {
+  hello = reply;
+  const isAnother = await feed.welcome(reply.server.generation);
+  if (hello !== reply) return;   // that connection is gone; its successor's welcome does this
   canComplete = reply.capabilities?.includes("complete") ?? false;
-  if (await feed.welcome(reply.server.generation)) {
+  if (isAnother) {
     recent.clear();
     // Another service: what the open session holds is no base to resume from.
     if (open) open.complete = false;
@@ -150,7 +155,9 @@ function paintList() {
   else if (!$("rows").querySelector(".ghosts")) $("rows").replaceChildren(ghosts("Loading sessions…"));
   const failure = $("list-status");
   if (feed.status !== "error") failure.replaceChildren();
-  else if (!failure.firstChild) failure.append(errorBox("Could not load sessions.", feed.error, feed.watch));
+  else if (failure.querySelector(".empty-detail")?.textContent !== feed.error) {
+    failure.replaceChildren(errorBox("Could not load sessions.", feed.error, feed.watch));
+  }
 }
 
 function settleFinished() {
