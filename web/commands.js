@@ -39,8 +39,10 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
     }
     const all = [...rows.values()], labels = projectLabels(all), waiting = new Set(needsYou(all, isUnread));
     const recent = all.filter(row => !waiting.has(row)).sort((a, b) => b.last_time - a.last_time);
+    const paths = new Map();   // thousands of sessions share far fewer directories
     for (const row of [...waiting, ...recent]) {
-      const path = projectOf(row), needs = waiting.has(row), state = stateOf(row)[0];
+      if (!paths.has(row.cwd)) paths.set(row.cwd, projectOf(row));
+      const path = paths.get(row.cwd), needs = waiting.has(row), state = stateOf(row)[0];
       const why = row.key !== "working" && whyOf(row, {unread: isUnread(row)}) || state.toLowerCase();
       add(titleOf(row), () => visit(row.id), {needs: needs && kindOf(row), project: labels.get(path), why, also: `${path} · ${state}`});
     }
@@ -65,10 +67,11 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
   }
 
   // Before you type: the sessions that need you, the commands without a
-  // button on the page (ONPAGE), and the other sessions.
+  // button on the page (ONPAGE), and the other sessions; else all there is.
   function offered() {
     const rest = all.filter(({needs, onPage}) => !needs && !onPage);
-    return [...all.filter(({needs}) => needs), ...rest];
+    const found = [...all.filter(({needs}) => needs), ...rest];
+    return found.length ? found : all;
   }
 
   function render() {
@@ -105,10 +108,10 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
 
   function show() {
     if (dialog.open || document.querySelector(".sheet[open]")) return;
+    all = commands();   // it asks what is visible, so before the page changes
     dialog.showModal();
     input.value = "";
     input.focus();
-    all = commands();
     render();
   }
 

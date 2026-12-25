@@ -233,6 +233,16 @@ describe("the inbox", () => {
     assertNoErrors();
   });
 
+  it("offers in M-x what there is without a session", async t => {
+    const relay = new FakeRelay(createGalleryFixture());
+    const {page, assertNoErrors} = await open(t, {relay, viewport: MOBILE_VIEWPORT});
+    relay.pushSessionChange([], [...relay.sessions.keys()]);
+    await page.waitForFunction(() => !document.querySelector("#rows .row"));
+    await page.click("#list .mx");
+    assert.deepEqual(await page.locator("#completions li > span").allTextContents(), ["New session"]);
+    assertNoErrors();
+  });
+
   it("keeps the prompt still while M-x narrows", async t => {
     const {page, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT});
     await page.click("#list .mx");

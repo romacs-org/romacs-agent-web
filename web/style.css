@@ -255,7 +255,7 @@ body:not([data-view="draft"]) #draft { display: none; }
 .pickers > div { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .pickers select {
   padding-right: 2rem; appearance: none;
-  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23d48a20' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E") right 0.75rem center / 0.75rem no-repeat;
+  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23d48a20'%3E%3Cpath d='M2.5 4h7L6 9z'/%3E%3C/svg%3E") right 0.75rem center / 0.75rem no-repeat;
 }
 @media (forced-colors: active) { .pickers select { appearance: auto; } }
 @media (max-width: 480px) { .pickers, #switch .pickers { grid-template-columns: minmax(0, 1fr); } }
