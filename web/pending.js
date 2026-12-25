@@ -18,7 +18,10 @@ export const requestChoices = request =>
 
 export function pendingHeadline(request) {
   if (request.kind === "plan") return "📋 Proceed with this plan?";
-  if (request.kind === "question") return "◆ Asks you";
+  if (request.kind === "question") {
+    const n = request.questions?.length;
+    return n > 1 ? `◆ Asks you ${n} questions` : "◆ Asks you";
+  }
   return request.tool ? `◆ ${toolRow(request.tool.name, request.tool.input)}` : `◆ ${request.kind}`;
 }
 
@@ -55,8 +58,9 @@ export function setAnswerText(answers, question, value) {
   return {...answers, [question.id]: {options: text && question.select !== "many" ? [] : current.options, text}};
 }
 
-export const isAnswered = (questions, answers) => (questions || []).every(({id}) =>
-  answers[id].options.length || answers[id].text);
+const unanswered = (questions, answers) => (questions || []).filter(({id}) =>
+  !answers[id].options.length && !answers[id].text).length;
+export const isAnswered = (questions, answers) => !unanswered(questions, answers);
 
 // One question of one choice: picking it is the answer, as in Romacs.
 const answersAtOnce = questions => questions.length === 1 && questions[0].select !== "many";
@@ -140,8 +144,9 @@ function renderActions(entry, submit) {
   const {questions} = request;
   if (questions && answersAtOnce(questions) && !questions[0].free_text) return actionsNode.replaceChildren();
   const nodes = requestChoices(request).map(choice => {
-    const button = el("button", `choice ${choice.decision}`, choiceLabel(request, choice));
-    button.disabled = !isAnswered(questions, entry.answers);
+    const left = unanswered(questions, entry.answers);
+    const button = el("button", `choice ${choice.decision}`, choiceLabel(request, choice) + (left ? ` · ${left} left` : ""));
+    button.disabled = !!left;
     button.onclick = () => submit(entry, choice);
     return button;
   });

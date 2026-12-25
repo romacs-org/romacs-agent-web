@@ -15,6 +15,7 @@ import {
 test("pure headline, plan formatting, and choice labels match protocol semantics", () => {
   assert.equal(pendingHeadline({kind: "plan"}), "📋 Proceed with this plan?");
   assert.equal(pendingHeadline({kind: "question"}), "◆ Asks you");
+  assert.equal(pendingHeadline({kind: "question", questions: [{}, {}]}), "◆ Asks you 2 questions");
   assert.match(pendingHeadline({kind: "approval", tool: {name: "Bash", input: {command: "ls"}}}), /^◆ .*ls/);
   assert.equal(pendingHeadline({kind: "custom"}), "◆ custom");
 

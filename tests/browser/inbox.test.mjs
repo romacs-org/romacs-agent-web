@@ -233,6 +233,15 @@ describe("the inbox", () => {
     assertNoErrors();
   });
 
+  it("renames the open session's project when another takes its name", async t => {
+    const {page, relay, assertNoErrors} = await open(t, {viewport: MOBILE_VIEWPORT});
+    await entry(page, "talk").locator(".row-body").click();
+    await page.waitForFunction(() => document.querySelector("#meta .place")?.textContent === "server");
+    relay.pushSessionChange([{id: "other", title: "Other", cwd: "/elsewhere/server", key: "completed", last_time: Date.now() / 1000}]);
+    await page.waitForFunction(() => /.\/server$/.test(document.querySelector("#meta .place").textContent));
+    assertNoErrors();
+  });
+
   it("offers in M-x what there is without a session", async t => {
     const relay = new FakeRelay(createGalleryFixture());
     const {page, assertNoErrors} = await open(t, {relay, viewport: MOBILE_VIEWPORT});

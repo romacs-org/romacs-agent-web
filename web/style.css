@@ -194,7 +194,7 @@ body:not([data-view="draft"]) #draft { display: none; }
   #meta:has(.pending-count) .detail { display: none; }
 }
 @media (max-width: 359px) {
-  #meta .detail, #meta .dot[data-kind="done"] + span { display: none; }
+  #meta .detail { display: none; }
   #meta .place { max-width: 12.25ch; }
 }
 

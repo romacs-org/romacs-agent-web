@@ -1,5 +1,6 @@
 import {kindOf, needsYou, projectLabels, projectOf, stateOf} from "./list.js";
 import {titleOf, whyOf} from "./entry.js";
+import {hueOf} from "./hues.js";
 import {el} from "./dom.js";
 
 export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
@@ -91,7 +92,9 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
       option.classList.toggle("session", needs != null);
       const about = el("small");
       if (needs) about.dataset.needs = needs;
-      about.append(el("span", "", project || "command"));
+      const where = el("span", "", project || "command");
+      if (project) where.dataset.hue = hueOf(project);
+      about.append(where);
       if (project && why) about.append(el("i", "", " · "), el(needs ? "b" : "i", "", why));
       option.append(about);
       option.onclick = () => run(index);

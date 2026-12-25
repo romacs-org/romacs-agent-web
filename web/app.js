@@ -152,6 +152,7 @@ document.addEventListener("visibilitychange", drawList);
 let frame = null;
 function drawList() {
   drawNext();
+  drawPlace();
   if (frame != null || document.hidden || (phone.matches && document.body.dataset.view !== "list")) return;
   frame = requestAnimationFrame(() => {
     frame = null;
@@ -433,6 +434,12 @@ function redraw() {
 // The open session's project, as the inbox names it.
 const placeOf = row => projectLabels([...rows.values(), row]).get(projectOf(row));
 
+// Another session's project can change how this one's is named.
+function drawPlace() {
+  const row = open && (open.row || rows.get(open.id)), shown = $("meta").querySelector(".place");
+  if (row && shown && shown.textContent !== placeOf(row)) drawMeta();
+}
+
 function drawMeta() {
   const row = open && (open.row || rows.get(open.id));
   $("title").textContent = row ? titleOf(row) : "";
@@ -441,7 +448,7 @@ function drawMeta() {
     const [word] = stateOf(row);
     const status = outstanding && row.key === "completed" ? "Turn completed" : word;
     const state = el("span", null, status);
-    if (row.activity) {
+    if (row.activity && row.key !== "working") {   // at work, the transcript shows its call
       state.title = row.activity;
       state.append(el("span", "detail", ": " + activityOf(row)));
     }

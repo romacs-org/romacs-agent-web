@@ -530,7 +530,7 @@ describe("romacs-agent-web browser smoke tests", () => {
     // One question of one choice: a tap answers it.
     ask("one", [name]);
     await page.getByText("Short", {exact: true}).waitFor();
-    assert.equal(await page.locator("#pending .allow").isDisabled(), true);
+    assert.equal(await page.locator("#pending .allow").isVisible(), false);
     await page.click("#pending .option");
     await page.locator("#pending .ask").waitFor({state: "detached"});
     assert.equal(answers().decision, "allow");
@@ -553,6 +553,7 @@ describe("romacs-agent-web browser smoke tests", () => {
     await page.click("#pending .option:has-text('Halcyon')");
     assert.equal(await page.inputValue("#pending .q-free"), "");
     assert.equal(await page.locator("#pending .allow").isDisabled(), true);
+    assert.equal(await page.textContent("#pending .allow"), "Send · 1 left");
     await page.click("#pending .option:has-text('Forge')");
     await page.click("#pending .option:has-text('Latchkey')");
     await page.click("#pending .allow");
