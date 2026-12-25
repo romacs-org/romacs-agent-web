@@ -94,7 +94,7 @@ what is finished and read.
 
 In a session, the button with two arrows counts the messages between agents in the turns
 loaded. Tap it to narrow the transcript to them, and tap a name to open that
-session. On the narrowest phones it is in `M-x` alone.
+session. On the narrowest phones it is in M-x alone.
 
 A question of one choice is answered by a tap on an option, or in your own
 words. Several are sent together, once each has an answer. On a phone,
@@ -106,8 +106,8 @@ there. **New session** starts another in its project.
 ## Commands and media
 
 Tap **M-x** or press Alt+X or Ctrl/Cmd+K outside text fields. It offers the
-commands without a button on the page, then sessions; in a session, the first
-few that need you come before them. Type part of any command, project or session title. Use arrows or Ctrl+N/P to choose, Enter to
+commands without a button on the page, the sessions that need you, and the
+others. Type part of any command, project or session title. Use arrows or Ctrl+N/P to choose, Enter to
 run, and Escape or Ctrl+G to cancel. Ctrl/Cmd+Enter sends a message.
 
 With the inbox on screen, press `/` outside text fields, or Ctrl+S anywhere, to

@@ -123,7 +123,7 @@ kbd, .key { font: inherit; font-weight: 700; color: var(--working); }
 [data-hue="2"] { --hue: #9d8ee0; }
 [data-hue="3"] { --hue: #cb7cba; }
 [data-hue="4"] { --hue: #7fa650; }
-[data-hue="5"] { --hue: #c98d73; }
+[data-hue="5"] { --hue: #94a7c4; }
 
 /* A state's mark: its shape says it, too */
 /* Its glyphs are wider than a letter, and not all alike. */
@@ -251,9 +251,10 @@ body:not([data-view="draft"]) #draft { display: none; }
 
 .model-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 #switch-provider { font-size: var(--small); color: var(--note); overflow-wrap: anywhere; }
-#switch-new { background: none; color: var(--note); }
+#switch-new { min-height: 2.75rem; margin-block: -0.25rem -0.5rem; font-size: 0.875rem; color: var(--note); }
+#switch-new:hover { color: var(--ink); }
 #switch .sheet-actions .btn { flex: 1; }
-#switch .sheet-actions { padding-top: 0.75rem; border-top: 1px solid var(--rule); }
+#switch .sheet-actions { padding-bottom: 0.75rem; border-bottom: 1px solid var(--rule); }
 .pickers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(6.5rem, 1fr); gap: 0.625rem; }
 #switch .pickers { grid-template-columns: 1.5fr 1fr; }
 .pickers > div { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }

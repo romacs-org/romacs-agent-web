@@ -28,7 +28,7 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
     }
     if (view === "list") {
       const sweep = document.getElementById("settle-finished"), settled = document.getElementById("settled");
-      if (!settled.hidden) add(settled.textContent.startsWith("Settled") ? "Show settled" : "Inbox", click("settled"));
+      if (!settled.hidden) add(settled.textContent.startsWith("Settled") ? "Show settled" : "Inbox", click("settled"), {onPage: settled.checkVisibility()});
       if (sweep) add(`${sweep.textContent} finished`, click("settle-finished"));
     }
     if (view === "draft") add("Choose project", click("draft-project"), onPage);
@@ -37,7 +37,7 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
       add("Jump to latest", latest);
       if (!document.getElementById("next").hidden) add("Next that needs you", click("next"), onPage);
       const narrow = document.getElementById("narrow");
-      if (!narrow.hidden) add(narrow.ariaPressed === "true" ? "Widen" : "Narrow to messages between agents", click("narrow"), {onPage: narrow.checkVisibility()});
+      if (!narrow.hidden) add(narrow.ariaPressed === "true" ? "Widen" : "Messages between agents", click("narrow"), {onPage: narrow.checkVisibility()});
     }
     const all = [...rows.values()], labels = projectLabels(all), waiting = new Set(needsYou(all, isUnread));
     const recent = all.filter(row => !waiting.has(row)).sort((a, b) => b.last_time - a.last_time);
@@ -70,14 +70,13 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
     item.run();
   }
 
-  // Before you type: in a chat the first few sessions that need you, which
-  // the inbox shows itself; the commands without a button on the page
-  // (ONPAGE); and the other sessions.  Else all there is.
+  // Before you type, what has a button on the page (ONPAGE) is left out.
   function offered() {
-    const first = document.body.dataset.view === "list" ? [] : all.filter(({needs}) => needs).slice(0, 3);
-    const found = [...first, ...all.filter(item => !item.onPage && !first.includes(item))];
+    const found = all.filter(item => !item.onPage);
     return found.length ? found : all;
   }
+
+  const groupOf = ({needs}) => needs == null ? "Commands" : needs ? "Needs you" : "Sessions";
 
   function render() {
     const words = input.value.toLowerCase().trim().split(/\s+/);
@@ -86,10 +85,12 @@ export function initCommands({rows, visit, isUnread, current, inbox, latest}) {
     dialog.querySelector(".of").textContent = words[0] ? `${found.length}/${all.length}` : String(found.length);
     input.setAttribute("aria-expanded", String(choices.length > 0));
     input.removeAttribute("aria-activedescendant");
-    list.replaceChildren(...choices.map(({name, project, why, needs}, index) => {
+    list.replaceChildren(...choices.map((item, index) => {
+      const {name, project, why, needs} = item, group = groupOf(item);
       const option = document.createElement("li");
       option.role = "option";
       option.id = "command-" + index;
+      if (!index || group !== groupOf(choices[index - 1])) option.dataset.group = group;
       option.append(el("span", "", name));
       option.classList.toggle("session", needs != null);
       const about = el("small");
