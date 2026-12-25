@@ -49,11 +49,11 @@ describe("opening a session", () => {
   after(async () => { await harness?.close(); });
 
   async function phone(t, relay) {
-    const app = await harness.openApp({viewport: MOBILE_VIEWPORT, hasTouch: true, relay});
-    t.after(app.close);
     // Every turn of the history, as Romacs gives a session's logs.
     const handle = relay.handleRpc.bind(relay);
     relay.handleRpc = (ws, msg) => handle(ws, msg.params?.turns ? {...msg, params: {...msg.params, turns: 50}} : msg);
+    const app = await harness.openApp({viewport: MOBILE_VIEWPORT, hasTouch: true, relay});
+    t.after(app.close);
     return app;
   }
 
@@ -196,6 +196,7 @@ describe("opening a session", () => {
     await page.getByText("Answer 12.").waitFor();   // Romacs has said nothing yet
     await page.locator("#events .entry").last().evaluate(node => { node.kept = true; });
     await filled(page, 12);
+    assert.ok(await page.locator("#scroller").evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop) <= 2, "at the end");
     relay.handleRpc = handle;
     for (const each of held) handle(...each);
     await page.getByText("a note since").waitFor();

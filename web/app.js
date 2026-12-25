@@ -380,12 +380,13 @@ async function join(session, previous) {
 function drawOpening(previous) {
   document.body.dataset.view = "thread";
   $("earlier").hidden = true;
-  const saved = !previous && drawSaved(open.id);
-  threadStatus(saved || previous?.complete ? null : ghosts("Loading conversation…"));
   drawHeader();
   drawPending();
   drawQueue();
   drawList();
+  // Last, as those take their room from it.
+  const saved = !previous && drawSaved(open.id);
+  threadStatus(saved || previous?.complete ? null : ghosts("Loading conversation…"));
 }
 
 // The conversation as it was last seen, while its news is asked for.
@@ -394,6 +395,7 @@ function drawSaved(id) {
   if (!saved) return false;
   transcript.show(saved.history.units, {top: () => saved.top});
   offerEarlier(saved.history.from, false);
+  drawNarrow();
   threadStatus(null);
   return true;
 }

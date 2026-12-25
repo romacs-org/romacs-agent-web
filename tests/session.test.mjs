@@ -209,4 +209,6 @@ test("the histories kept are few, and one with a place in it outlasts those read
   assert.deepEqual([...recent.keys()], ["place", ..."bcdefgh"]);
   for (const id of "ijklmnop") keep(id, 10);
   assert.equal(recent.size, 8);
+  keep("fetched ahead", null);
+  assert.deepEqual([...recent.keys()], [..."ijklmnop"]);
 });

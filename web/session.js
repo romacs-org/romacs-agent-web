@@ -136,8 +136,8 @@ export class Session {
     recent.delete(this.id);
     recent.set(this.id, {cursor, history, top});
     if (recent.size <= KEPT) return;
-    // One read to its end is soon fetched again; a place further up is not found again.
-    const [first] = [...recent].find(([id, each]) => each.top == null && id !== this.id) ?? [...recent][0];
+    // One read to its end, if only this, is soon fetched again; a place further up is not found again.
+    const [first] = [...recent].find(([, each]) => each.top == null) ?? [...recent][0];
     recent.delete(first);
   }
 

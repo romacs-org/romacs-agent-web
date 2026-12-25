@@ -1,4 +1,5 @@
 import {Chat} from "./chat.js";
+import {el} from "./dom.js";
 import {callsIn, callsOf, pieces} from "./pieces.js";
 
 const STILL = 150;   // ms without a scroll before older words are put above
@@ -60,22 +61,22 @@ export function makeTranscript({scroller, events, latest, visit, filled}) {
   /* The older pieces */
   let owed = 0;   // the part of a pixel a scroll could not go, or pieces would add theirs up
   function drawPiece() {
-    const mark = events.firstElementChild, topOf = () => mark?.getBoundingClientRect().top;
-    const was = topOf() - owed;
+    const end = () => events.getBoundingClientRect().bottom, was = end() - owed;
     chat.drawAbove(older.pop().flatMap(unit => unit.events));
-    if (pinned || !mark) toEnd();
+    if (pinned) toEnd();
     else {
-      scroller.scrollTop += topOf() - was;
+      scroller.scrollTop += end() - was;
       lastTop = scroller.scrollTop;
-      owed = topOf() - was;
+      owed = end() - was;
     }
     filled();
   }
   function fillSoon() {
+    const still = () => !touched && performance.now() - movedAt > STILL;
     timer = setTimeout(() => {
-      if (!touched && performance.now() - movedAt > STILL) drawPiece();
+      if (still()) drawPiece();
       if (!whole()) fillSoon();
-    }, performance.now() - movedAt > STILL ? 0 : STILL);
+    }, still() ? 0 : STILL);
   }
   function stopFilling() {
     cancelAnimationFrame(frame);
@@ -100,6 +101,7 @@ export function makeTranscript({scroller, events, latest, visit, filled}) {
     shown = touched = false;   // a finger on a line that goes is not heard to lift
     last = null;
     older = [];
+    owed = 0;
     chat.reset();
   }
 
@@ -129,6 +131,15 @@ export function makeTranscript({scroller, events, latest, visit, filled}) {
     restore(top);
     if (!whole()) frame = requestAnimationFrame(fillSoon);
   }
+
+  // The fonts only a transcript has, an emoji's above all, take as long to load
+  // as one takes to draw: have them loaded while nothing is.
+  setTimeout(() => {
+    const sample = el("p", "visually-hidden");
+    sample.append(el("i", null, "a"), "💭");
+    document.body.append(sample);
+    setTimeout(() => sample.remove(), 1000);
+  }, 1000);
 
   return {
     toEnd, clear, place,
