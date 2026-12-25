@@ -1,7 +1,6 @@
 /* The inbox */
 
 .sidebar { display: flex; flex-direction: column; min-height: 100dvh; background: var(--bg); container-type: inline-size; }
-@container (max-width: 359px) { .sidebar .header-line .brand-mark { display: none; } }
 .sidebar .header-line { position: sticky; top: 0; }
 .sidebar .keys { position: sticky; bottom: 0; }
 .buffer-name { font-weight: 700; white-space: nowrap; }

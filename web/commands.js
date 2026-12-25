@@ -84,6 +84,7 @@ export function initCommands({rows, visit, isUnread, inbox, latest}) {
       option.id = "command-" + index;
       option.append(el("span", "", name));
       option.classList.toggle("session", needs != null);
+      if (needs == null) option.append(el("small", "", "command"));
       if (detail) {
         const about = el("small", "", detail);
         if (needs) about.dataset.needs = needs;
