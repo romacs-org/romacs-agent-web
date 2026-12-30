@@ -1,0 +1,899 @@
+import {$, el} from "./dom.js";
+import {makeInbox, dot} from "./inbox.js";
+import {ago, activityOf, titleOf} from "./entry.js";
+import {isUnread, markRead, markUnread, pruneSeen, watchSeen} from "./seen.js";
+import {initCommands} from "./commands.js";
+import {initCompletion} from "./completion.js";
+import {composerTray, messageParts} from "./attachments.js";
+import {readDraft, writeDraft, clearDraft, draftSkills, retainedSkills} from "./drafts.js";
+import {initSearch} from "./search.js";
+import {initQuote} from "./quote.js";
+import {notice} from "./notice.js";
+import {pasteText} from "./clipboard.js";
+// The phone client: the session list and one followed session, mirrored from
+// the Romacs agents service (doc/agent-protocol.org) as its own client model
+// (romacs-agent-client.el) mirrors it.
+
+import {makeFeed} from "./feed.js";
+import {connect, uuid} from "./protocol.js";
+import {stateOf, kindOf, isSettled, needsYou, projectLabels, projectOf} from "./list.js";
+import {hueOf} from "./hues.js";
+import {makeTranscript} from "./transcript.js";
+import {makeWarm} from "./warm.js";
+import {buildAnswerPayload, pendingView} from "./pending.js";
+import {loadProviders, modelLabel, fillModels, fillEfforts, linkPickers} from "./models.js";
+import {whenStill} from "./swipe.js";
+import {pinned as isPinned, togglePin} from "./pins.js";
+import {makeDraft} from "./draft.js";
+import {Session} from "./session.js";
+import {activityPanel} from "./activity.js";
+import {initLightbox} from "./images.js";
+
+/* State */
+const recent = new Map();
+let open = null;                 // the followed session
+let query = "";
+let settledView = !!(window.history.state && window.history.state.settled);  // the Settled section shows
+const transcript = makeTranscript({
+  scroller: $("scroller"), events: $("events"), latest: $("latest"), visit: visitNamed, filled: drawFilled,
+});
+
+// Open the session a message names: by its id, or by a title only one has.
+// Found when asked for, as its row may come after the message.
+function visitNamed(id, title) {
+  const named = id ? [rows.get(id)].filter(Boolean) : [...rows.values()].filter(row => row.title === title);
+  if (named.length === 1) visit(named[0].id);
+  else notice(named.length ? `${named.length} sessions are called ${title}.` : `${title} is not in Romacs' list.`);
+}
+
+const openRow = () => open && (open.row || rows.get(open.id));
+
+let outstanding = 0;
+const renderActivity = activityPanel($("activity"), {
+  visit, ago, jump: id => transcript.jump(id),
+  onCount(count) { outstanding = count; drawMeta(); },
+});
+let selectedSkills = [];
+let canComplete = false;
+let hello = null;                // what Romacs said on this connection
+let welcomed = false;            // and the saved list is in: a session can be followed
+const client = connect({onWelcome: welcome, onNotify: notify, onState: connectionState});
+const feed = makeFeed(client, {
+  whole: () => pruneSeen(rows), changed: refreshActivity, draw: drawList, drawSoon: drawPaced,
+});
+const {rows} = feed;
+const warm = makeWarm({client, recent, current: () => open?.id});
+
+function connectionState(state, err) {
+  if (state === "closed" || state === "failed") {
+    canComplete = welcomed = false;
+    warm.forget();
+    hello = null;
+    invalidate();
+    newChat.invalidate();
+  }
+  document.body.dataset.connection = state;
+  const failed = err && err.message ? `Romacs refused the connection: ${err.message}` : "Romacs refused the connection";
+  $("connection").textContent = {connecting: "Connecting to Romacs…", closed: "Reconnecting…", failed}[state] || "";
+}
+
+async function welcome(reply) {
+  hello = reply;
+  const isAnother = await feed.welcome(reply.server.generation);
+  if (hello !== reply) return;   // that connection is gone; its successor's welcome does this
+  canComplete = reply.capabilities?.includes("complete") ?? false;
+  if (isAnother) {
+    recent.clear();
+    // Another service: what the open session holds is no base to resume from.
+    if (open) open.complete = false;
+  }
+  welcomed = true;
+  loadProviders(client).then(() => { drawList(); if (open) drawHeader(); else newChat.drawModel(); }).catch(() => {});
+  feed.watch();
+  if (open) follow(open.id);
+  else if (document.body.dataset.view === "draft") newChat.loadProjects();
+  else if (window.history.state?.draft) draft();
+}
+
+/* The list */
+const phone = matchMedia("(max-width: 767px)");
+phone.addEventListener("change", drawList);
+document.addEventListener("visibilitychange", drawList);
+let frame = null;
+function drawList() {
+  drawNext();
+  drawPlace();
+  if (frame != null || document.hidden || (phone.matches && document.body.dataset.view !== "list")) return;
+  frame = requestAnimationFrame(() => {
+    frame = null;
+    whenStill(paintList);
+  });
+}
+
+// Sessions at work change many times a second, and each paint after a change
+// reads every row again: two a second are enough, as on the Romacs board.
+const PACE = 500;
+let pace = 0, pacedAt = 0;
+function drawPaced() {
+  pace ||= setTimeout(() => { pace = 0; pacedAt = Date.now(); drawList(); }, Math.max(0, pacedAt + PACE - Date.now()));
+}
+
+// From one session that needs you to the next, without the inbox between.
+let next = null;
+function drawNext() {
+  const waiting = open ? needsYou(rows.values(), isUnread).filter(row => row.id !== open.id) : [];
+  next = waiting[0];
+  $("next").hidden = !next;
+  $("next-count").textContent = waiting.length || "";
+  $("next").title = next ? `Next that needs you: ${titleOf(next)}` : "";
+}
+
+// In the place of this one, so that back still leads to the inbox.
+function visitNext() {
+  if (!next) return;
+  window.history.replaceState({...window.history.state, id: next.id}, "");
+  follow(next.id);
+}
+
+// The shape of what is to come, as index.html has it for the inbox.
+function ghosts(says) {
+  const node = el("p", "ghosts");
+  node.append(el("span", "visually-hidden", says));
+  return node;
+}
+
+function errorBox(headline, detail, onRetry) {
+  const box = el("div", "empty empty-error");
+  box.append(el("p", null, headline));
+  if (detail) box.append(el("p", "empty-detail", detail));
+  const retry = el("button", "btn", "Retry");
+  retry.onclick = onRetry;
+  box.append(retry);
+  return box;
+}
+
+const inbox = makeInbox($("rows"), {visit, settle, settleFinished, rowActions, redraw: drawList, isPinned, isUnread});
+
+const AHEAD = 5;     // rows, those that need you first: more would keep Romacs busy for nothing
+let finished = [], listed = [];
+function paintList() {
+  const whole = feed.status === "ready";
+  if (rows.size || whole) ({finished, listed} = inbox.render(feed.index(), {query, settledView, whole, current: open?.id}));
+  else if (feed.status === "error") $("rows").replaceChildren();
+  else if (!$("rows").querySelector(".ghosts")) $("rows").replaceChildren(ghosts("Loading sessions…"));
+  const failure = $("list-status");
+  if (feed.status !== "error") failure.replaceChildren();
+  else if (failure.querySelector(".empty-detail")?.textContent !== feed.error) {
+    failure.replaceChildren(errorBox("Could not load sessions.", feed.error, feed.watch));
+  }
+  // The next to be opened, most likely.  A search changes with each letter.
+  if (welcomed && feed.current && !query && !settledView) warm.want(listed.slice(0, AHEAD));
+}
+
+function settleFinished() {
+  const sweep = finished.slice();
+  actions(`Settle ${sweep.length} finished sessions?`,
+    "Finished sessions leave the inbox for Settled. Those unread, pinned, at work or waiting on you stay.",
+    [[`Settle ${sweep.length}`, () => settleAll(sweep), true]]);
+}
+
+async function settleAll(confirmed) {
+  // One that took up work or a question since the sheet opened stays, which
+  // only a list that is up to date can tell.
+  if (!feed.current || document.body.dataset.connection !== "open") {
+    return notice("Nothing settled: the inbox is still catching up. Try again.");
+  }
+  paintList();
+  const eligible = new Set(finished.map(row => row.id));
+  const sweep = confirmed.filter(row => eligible.has(row.id));
+  const results = await Promise.allSettled(sweep.map(row => client.command("agents/settle", {id: row.id, on: true})));
+  const settled = sweep.filter((_, i) => results[i].value?.state === "applied"), failed = sweep.length - settled.length;
+  notice(failed ? `Settled ${settled.length}; ${failed} could not be.` : `Settled ${settled.length}.`,
+    settled.length ? {action: ["Undo", () => { for (const {id} of settled) settle(id, false); }]} : {});
+}
+
+/* The Settled section, as the Romacs board shows it: a history step, so
+   back returns to the active list. */
+function toggleSettled() {
+  if (settledView) return window.history.back();
+  window.history.pushState({...window.history.state, settled: true}, "");
+  settledView = true;
+  drawList();
+  scrollTo(0, 0);
+}
+
+/* Settling: hiding a thread in Settled until brought back, as the Romacs board's
+   key does.  The list's own update then moves it.  Whether it was done. */
+async function settle(id, on) {
+  const atWork = feed.index().live.get(id);
+  try {
+    const result = await client.command("agents/settle", {id, on});
+    if (result.state === "applied") {
+      if (on) notice(atWork ? "Settled. Its threads go on, and report once you bring it back." : "Settled.",
+        {action: ["Undo", () => settle(id, false)]});
+      return true;
+    }
+    notice("That session is gone.");
+  } catch (err) {
+    notice(err.kind === "unknown-method" ? "This Romacs can't settle from here yet (no agents/settle)."
+      : `Not ${on ? "settled" : "brought back"}: ${err.message}`);
+  }
+  drawList();
+  return false;
+}
+
+// The open one, which is then left, as Romacs' chat does.
+async function settleOpen() {
+  const session = open, row = openRow(), on = !isSettled(row);
+  $("settle").disabled = true;
+  const done = await settle(row.id, on);
+  $("settle").disabled = false;
+  if (done && on && open === session) toInbox();   // not one opened since, even the same
+}
+
+// Beside a request a tick would read as the answer.
+function drawSettle(row) {
+  const on = !row || !isSettled(row), button = $("settle");
+  button.hidden = !row || !!row.parent || kindOf(row) === "you";
+  button.title = on ? "Settle and close" : "Bring back";
+  button.setAttribute("aria-label", button.title);
+  button.querySelector("use").setAttribute("href", on ? "#i-check" : "#i-undo");
+}
+
+// Holding a row (or right-clicking it): its actions.
+function rowActions(row, detail) {
+  const on = !isSettled(row);
+  const pin = isPinned("session", row.id);
+  const unread = isUnread(row);
+  actions(titleOf(row), detail, [
+    ["Rename", () => openRename(row)],
+    ...(row.parent || !on ? [] : [[unread ? "Mark read" : "Mark unread", () => { (unread ? markRead : markUnread)(row); drawList(); }]]),
+    [pin ? "Unpin" : "Pin", () => { togglePin("session", row.id); drawList(); }],
+    [on ? "Settle" : "Bring back", () => settle(row.id, on), true],
+  ]);
+}
+
+let renaming = null;
+
+function openRename(row) {
+  if (!row) return;
+  renaming = row.id;
+  const input = $("rename-title");
+  input.value = row.title || "";
+  $("rename-go").disabled = !input.value.trim();
+  $("rename").showModal();
+  input.focus();
+  input.select();
+}
+
+async function saveRename(event) {
+  event.preventDefault();
+  const id = renaming;
+  const title = $("rename-title").value.trim();
+  if (!id || !title) return;
+  $("rename-go").disabled = true;
+  try {
+    const result = await client.command("agents/rename", {id, title});
+    if (result.state === "applied") {
+      $("rename").close();
+      renaming = null;
+    } else {
+      notice("That session is gone.");
+    }
+  } catch (err) {
+    notice(err.kind === "unknown-method" ? "This Romacs can't rename from here yet (no agents/rename)."
+      : `Not renamed: ${err.message}`);
+  } finally {
+    $("rename-go").disabled = !$("rename-title").value.trim();
+  }
+}
+
+/* The actions sheet: a title, a note, and its choices, each [label, fn, primary]. */
+function actions(title, note, choices) {
+  $("row-sheet-title").textContent = title;
+  $("row-sheet-note").textContent = note || "";
+  $("row-sheet-note").hidden = !note;
+  $("row-sheet-actions").replaceChildren(...choices.map(([label, fn, primary]) => {
+    const button = el("button", primary ? "btn primary" : "btn", label);
+    button.type = "button";
+    button.onclick = () => { $("row-sheet").close(); fn(); };
+    return button;
+  }));
+  $("row-sheet").showModal();
+}
+
+/* One session, followed */
+/* Navigation: each session opened is a step of the browser's history, so
+   its back (the phone's edge swipe, its back button) returns to where it
+   came from: the inbox, or the session before. */
+function visit(id) {
+  if (open && open.id === id) return;
+  const depth = (window.history.state && window.history.state.depth || 0) + 1;
+  window.history.pushState({id, depth, settled: settledView}, "");
+  follow(id);
+}
+
+function showInbox() {
+  leaveSession();
+  document.body.dataset.view = "list";
+  // At once: the browser puts back the place in the list, which must be there.
+  paintList();
+  scrollTo(0, 0);
+}
+
+addEventListener("popstate", event => {
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  const state = event.state || {};
+  settledView = !!state.settled;
+  if (state.draft) draft();
+  else if (!state.id) showInbox();
+  else if (open && open.id === state.id) drawList();
+  else follow(state.id);
+});
+
+async function follow(id, retry = true) {
+  invalidate();
+  const previous = open?.id === id ? open : null;
+  // Reconnecting, keep what is read and the place in it: only news is fetched.
+  if (previous && retry) previous.remember(recent, transcript.place());
+  if (!previous) {
+    leaveSession();
+    narrow(false);
+    $("message").value = readDraft(id);
+    selectedSkills = draftSkills(id, $("message").value);
+  }
+  const session = new Session(id, rows.get(id), (change, events) => {
+    if (open === session) sessionChanged(change, events);
+  });
+  session.draft = previous?.draft;
+  session.read = previous?.read;
+  open = session;
+  // Asked before anything is drawn: the answer is on its way meanwhile.
+  const joined = welcomed && join(session, previous);
+  drawOpening(previous);
+  if (!joined) return;   // the welcome follows it again
+  try {
+    const result = await joined;
+    if (open !== session) return;
+    if (result === "reset") {
+      recent.delete(id);
+      if (retry) return follow(id, false);
+      throw new Error("Session history changed again. Reopen to refresh.");
+    }
+    drawJoined();
+  } catch (err) {
+    if (open !== session || err.kind === "disconnected") return;   // the next welcome follows it again
+    threadStatus(errorBox("Could not load session.", err.message, () => follow(id)));
+  }
+}
+
+// Subscribe to SESSION, once it is not being fetched ahead any more.
+async function join(session, previous) {
+  const fetching = warm.fetching(session.id);
+  if (fetching) {
+    await fetching;
+    if (open !== session) return;
+    drawSaved(session.id);
+  }
+  return session.start(client, previous, recent);
+}
+
+function drawOpening(previous) {
+  document.body.dataset.view = "thread";
+  $("earlier").hidden = true;
+  drawHeader();
+  drawPending();
+  drawQueue();
+  drawList();
+  // Last, as those take their room from it.
+  const saved = !previous && drawSaved(open.id);
+  threadStatus(saved || previous?.complete ? null : ghosts("Loading conversation…"));
+}
+
+// The conversation as it was last seen, while its news is asked for.
+function drawSaved(id) {
+  const saved = recent.get(id);
+  if (!saved) return false;
+  transcript.show(saved.history.units, {top: () => saved.top});
+  offerEarlier(saved.history.from, false);
+  drawNarrow();
+  threadStatus(null);
+  return true;
+}
+
+function drawJoined() {
+  threadStatus(null);
+  markOpenRead();
+  const none = open.historyUnsupported ? "History isn't served for this session — showing live events."
+    : open.seq && !open.units.length ? "Romacs sent no history for this session." : null;
+  transcript.show(open.units, {none, top: () => open.resumed ? transcript.place() : null});
+  drawFilled();
+}
+
+// More of the transcript is drawn, if not all.
+function drawFilled() {
+  drawNarrow();
+  if (!open?.joined) return;
+  offerEarlier(open.from, transcript.whole);
+  renderActivity(open, rows);
+}
+
+// What the transcript waits on, or why it could not come: one at a time.
+function threadStatus(node) {
+  $("thread-status").replaceChildren(...(node ? [node] : []));
+}
+
+function offerEarlier(from, ready = true) {
+  $("earlier").hidden = from == null;
+  $("earlier").disabled = !ready;
+}
+
+async function earlier() {
+  const session = open;
+  if (!session) return;
+  const result = await session.earlier(client);
+  if (!result || open !== session) return;
+  if (result === "reset") return follow(session.id);
+  transcript.showEarlier(session.units);
+  drawFilled();
+}
+
+// The open session's project, as the inbox names it.
+const placeOf = row => feed.labels().get(projectOf(row)) ?? projectLabels([row]).get(projectOf(row));
+
+// Another session's project can change how this one's is named.
+function drawPlace() {
+  const row = openRow(), shown = $("meta").querySelector(".place");
+  if (row && shown && shown.textContent !== placeOf(row)) drawMeta();
+}
+
+function drawMeta() {
+  const row = openRow();
+  $("title").textContent = row ? titleOf(row) : "";
+  const meta = [];
+  if (row) {
+    const [word] = stateOf(row);
+    const status = outstanding && row.key === "completed" ? "Turn completed" : word;
+    const state = el("span", null, status);
+    if (row.activity && row.key !== "working") {   // at work, the transcript shows its call
+      state.title = row.activity;
+      state.append(el("span", "detail", ": " + activityOf(row)));
+    }
+    const project = placeOf(row);
+    if (project) {
+      const where = el("span", "place", project);
+      where.dataset.hue = hueOf(project);
+      meta.push(where, el("span", "sep", "·"));
+    }
+    meta.push(dot(row), state);
+    if (outstanding) meta.push(el("span", "sep", "·"), el("span", "pending-count", `${outstanding} subagent${outstanding === 1 ? "" : "s"} pending`));
+    if (row.parent) {
+      const parent = rows.get(row.parent);
+      const link = el("button", "parent", `↑ ${parent ? parent.title || "parent" : "parent"}`);
+      link.onclick = () => visit(row.parent);
+      meta.push(el("span", "sep", "·"), link);
+    }
+  }
+  $("meta").replaceChildren(...meta);
+  drawNow(row);
+}
+
+// Under its last words while it works: a call that runs has its own line.
+function drawNow(row) {
+  const now = $("now"), doing = row?.key === "working" ? "thinking" : "";
+  if (now.textContent === doing) return;
+  now.hidden = !doing;
+  now.replaceChildren(...(doing ? [dot(row), doing] : []));
+  transcript.stay();
+}
+
+// Read is what was on screen: the turns that came, in a transcript that
+// showed whole.  Each counts once, so one marked unread here stays unread.
+function markOpenRead() {
+  if (!open?.row || !open.complete || document.hidden || $("events").classList.contains("narrowed")) return;
+  const shown = Math.min(open.row.done_seq || 0, open.seq);
+  if (open.read >= shown) return;
+  open.read = shown;
+  if (markRead(open.row, shown)) drawList();
+}
+
+let composerRow;
+function drawHeader() {
+  const row = openRow();
+  if (["cwd", "harness", "provider", "model", "effort"].some(key => row?.[key] !== composerRow?.[key])) {
+    invalidate();
+  }
+  composerRow = row;
+  drawMeta();
+  drawSettle(row);
+  drawComposer();
+  renderActivity(open, rows);
+}
+
+/* Notifications */
+function notify(method, params) {
+  if (method === "agents/sessions.changed") return feed.notify(params);
+  if (open && params.session === open.id && open.notify(method, params) === "reset") follow(open.id);
+}
+
+function refreshActivity(changed = []) {
+  if (!open) return;
+  const row = changed.find(item => item.id === open.id);
+  if (row) {
+    open.updateRow(row);
+    drawHeader();
+    markOpenRead();
+  } else renderActivity(open, rows);
+}
+
+function sessionChanged(change, events) {
+  switch (change) {
+    case "ready":
+      drawHeader();
+      drawPending();
+      return drawQueue();
+    case "events": {
+      if (open.joined) transcript.follow(open.units);   // else they are drawn with the history
+      drawNarrow();
+      // Streaming text changes neither the worker roster nor its jump targets.
+      if (events.some(e => e.type !== "delta" && e.type !== "thinking" && e.type !== "tool-output")) {
+        renderActivity(open, rows);
+      }
+      return markOpenRead();
+    }
+    case "row":
+      feed.put([open.row]);
+      drawHeader();
+      markOpenRead();
+      return drawPaced();
+    case "pending": return drawPending();
+    case "queue": return drawQueue();
+  }
+}
+
+/* Pending requests: what the session waits on, with its choices. */
+const renderPending = pendingView($("pending"), answer);
+
+function drawPending() {
+  renderPending(open);
+  if (!open?.pending.size) delete $("composer").dataset.writing;
+}
+
+async function answer(sessionId, request, choice, answers) {
+  try {
+    await client.command("agents/answer", buildAnswerPayload(sessionId, request, choice, answers));
+    return true;
+  } catch (err) {
+    notice(err.kind === "request-gone" ? "Already answered." : err.message);
+    return false;
+  }
+}
+
+/* The queue: messages waiting for the turn, as the chat's composer shows them. */
+function drawQueue() {
+  const items = (open ? open.queue : []).map(item => el("div", "queued", `» ${item.text}`));
+  $("queue").replaceChildren(...items);
+}
+
+/* The composer */
+const working = () => open?.row?.key === "working";   // a turn runs, to interrupt
+function composerCompletion(prefix, tray, target, effort) {
+  const field = name => $(prefix + name);
+  return initCompletion({
+    input: field("message"), client, notice,
+    context() {
+      const session = canComplete && target();
+      if (!session) return null;
+      const pickers = field("model").hidden ? ["attach"] : ["model", "effort", "attach"];
+      const {images, text} = messageParts("", tray.paths(), session.id != null);
+      const uploading = tray.uploading();
+      return {...session, pickers, hasNativeImages: uploading || !!images, appendsText: uploading || !!text};
+    },
+    skill(name) {
+      if (prefix || !open || selectedSkills.includes(name)) return;
+      selectedSkills = [...selectedSkills, name];
+      writeDraft(open.id, field("message").value, selectedSkills);
+    },
+    picker(name) {
+      if (name === "attach") field("attach").click();
+      if (name === "model" || name === "effort") {
+        field("model").click();
+        if (name === "effort") effort.focus();
+      }
+    },
+  });
+}
+
+const tray = composerTray("", () => { invalidate(); drawComposer(); }, notice);
+const invalidate = composerCompletion("", tray, () => open && {id: open.id}, $("switch-effort"));
+
+function hasDraftContent() {
+  return Boolean($("message").value.trim() || tray.paths().length);
+}
+
+function drawComposer() {
+  drawModel();
+  const busy = Boolean(open?.draft?.sending || tray.uploading());
+  const stop = working() && !hasDraftContent() && !busy;
+  $("send").dataset.mode = stop ? "stop" : "send";
+  $("send").disabled = busy;
+  $("send").setAttribute("aria-label", stop ? "Interrupt the turn" : "Send");
+}
+
+// A restored draft has its text but the new peer has no skill inventory.
+async function prepareSkills(session, names) {
+  const deadline = Date.now() + 15000;
+  for (const name of names) {
+    const params = {id: session.id, trigger: "$", query: name.slice(1)};
+    for (let delay = 150; ; delay = Math.min(1200, delay * 2)) {
+      if (open !== session) return;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error("Skill discovery timed out");
+      const result = await client.request("agents/complete", params, Math.min(5000, remaining));
+      if (result.error) throw new Error(result.error);
+      if (!result.pending) {
+        if (!result.items.some(item => item.text === name)) throw new Error("Skill unavailable: " + name);
+        break;
+      }
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+}
+
+async function submit(mode = "now") {
+  if (!open || open.draft?.sending || tray.uploading()) return;
+  const text = $("message").value;
+  const paths = tray.paths();
+  if (!text.trim() && !paths.length) {
+    if (working()) return interrupt();
+    return;
+  }
+  invalidate();
+  const key = JSON.stringify([text, paths]);
+  const attempt = open.draft && open.draft.key === key ? open.draft : (open.draft = {key, id: uuid()});
+  attempt.sending = true;
+  $("send").disabled = true;
+  try {
+    const params = {id: open.id, mode, draftId: attempt.id, ...messageParts(text, paths)};
+    const skills = retainedSkills(selectedSkills, text);
+    if (canComplete && composerRow?.harness !== "codex" && skills.length) {
+      const session = open;
+      await prepareSkills(session, skills);
+      if (open !== session || open.draft !== attempt) return;
+    }
+    const result = await client.command("agents/send", params);
+    if (result.state === "written" || result.state === "queued" || result.state === "recorded") {
+      clearDraft(params.id, text);
+      if (open?.id !== params.id) return;
+      if ($("message").value === text) {
+        $("message").value = "";
+        selectedSkills = [];
+      }
+      if (open.draft !== attempt) return;
+      tray.removeSent(paths);
+      open.draft = null;
+      transcript.toEnd();
+    } else {
+      if (open?.draft !== attempt) return;
+      notice("Romacs could not confirm the message. Send again: it goes only once.");
+    }
+  } catch (err) {
+    if (open?.draft !== attempt) return;
+    notice(err.kind === "not-live" ? "This session isn't running in Romacs." : err.kind === "draft-conflict"
+      ? "That draft changed: send again." : `Not sent: ${err.message}`);
+    if (err.kind === "draft-conflict") open.draft = null;
+  } finally {
+    attempt.sending = false;
+    drawComposer();
+  }
+}
+
+async function interrupt() {
+  try { await client.command("agents/interrupt", {id: open.id}); }
+  catch (err) { notice(`Not interrupted: ${err.message}`); }
+}
+
+/* The model: what the session runs, and choosing another for its next turn */
+const providerOf = row => row.provider || row.harness || "";
+
+function drawModel() {
+  const row = openRow();
+  const chip = $("model");
+  chip.hidden = !row;
+  $("ended").hidden = row?.key !== "ended";
+  if (!row) return;
+  const parts = [el("span", "name", modelLabel(row.provider, row.model))];
+  if (providerOf(row)) parts.unshift(el("span", "provider", providerOf(row)));
+  if (row.effort) parts.push(el("span", "effort", row.effort));
+  parts.push(el("span", "caret", "▾"));
+  chip.replaceChildren(...parts);
+  chip.title = [row.harness, row.provider, row.model, row.effort].filter(Boolean).join(" · ");
+}
+
+function chooseModel() {
+  const row = openRow();
+  if (!row) return;
+  const provider = providerOf(row);
+  $("switch-provider").textContent = row.harness && row.harness !== provider ? `${provider} (${row.harness})` : provider;
+  $("switch-model").dataset.provider = row.provider || "";
+  fillModels($("switch-model"), row.provider, row.model || "");
+  fillEfforts($("switch-effort"), row.provider, row.model, row.effort || "");
+  $("switch").showModal();
+}
+
+async function switchModel(event) {
+  event.preventDefault();
+  const model = $("switch-model").value, effort = $("switch-effort").value;
+  $("switch-go").disabled = true;
+  try {
+    await client.command("agents/select", {id: open.id, ...(model ? {model} : {}), ...(effort ? {effort} : {})});
+    $("switch").close();
+  } catch (err) {
+    notice(err.kind === "unknown-method" ? "This Romacs can't switch models from here yet (no agents/select)."
+      : `Not switched: ${err.message}`);
+  } finally {
+    $("switch-go").disabled = false;
+  }
+}
+
+/* Starting a session: the draft view, a step of history like a session */
+const newChat = makeDraft({client, rows, isPinned, notice, composerCompletion, started: id => {
+  window.history.replaceState({id, depth: window.history.state.depth, settled: settledView}, "");
+  follow(id);
+}});
+
+function leaveSession() {
+  if (document.body.dataset.view === "draft") newChat.clearAttachments();
+  if (open) {
+    open.remember(recent, transcript.place());
+    client.request("agents/session.close", {id: open.id}).catch(() => {});
+  }
+  open = null;
+  drawPending();
+  renderActivity(null, rows);
+  tray.clear();
+  transcript.clear();
+  drawNarrow();
+  threadStatus(null);
+}
+
+function newSession(from) {
+  const state = window.history.state || {};
+  const step = {draft: true, depth: state.draft ? state.depth : (state.depth || 0) + 1, settled: settledView};
+  if (state.draft) window.history.replaceState(step, ""); else window.history.pushState(step, "");
+  draft(from);
+}
+
+function draft(from) {
+  leaveSession();
+  document.body.dataset.view = "draft";
+  drawList();
+  newChat.show(from);
+}
+
+/* Narrowing the transcript to what sessions say to each other */
+function narrow(on = !$("events").classList.contains("narrowed")) {
+  $("events").classList.toggle("narrowed", on);
+  $("narrow").setAttribute("aria-pressed", String(on));
+  drawNarrow();
+  markOpenRead();
+  if (open) transcript.toEnd();
+}
+
+function drawNarrow() {
+  const on = $("events").classList.contains("narrowed");
+  $("narrow").hidden = !on && !transcript.messages;
+  $("narrow-count").textContent = transcript.messages;
+  $("narrowed").hidden = !on;
+  $("narrowed-count").textContent = `${transcript.messages} message${transcript.messages === 1 ? "" : "s"} between agents`;
+}
+$("narrow").onclick = () => narrow();
+$("widen").onclick = () => narrow(false);
+
+/* Small things */
+for (const button of document.querySelectorAll(".paste")) {
+  const field = button.form.querySelector("textarea");
+  button.onclick = async () => {
+    const session = open, view = document.body.dataset.view;
+    button.disabled = true;
+    try {
+      await pasteText(field, () => open === session && document.body.dataset.view === view, notice);
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  markOpenRead();
+  inbox.refreshTimes();
+  client.wake();
+  if (feed.status === "error") feed.watch();
+});
+addEventListener("online", () => client.wake());
+let today = new Date().getDate();
+setInterval(() => {
+  if (document.hidden) return;
+  inbox.refreshTimes();
+  if (today !== new Date().getDate()) { today = new Date().getDate(); drawList(); }
+}, 30000);
+watchSeen(drawList);
+
+// The arrow goes to the inbox, back past every session opened since.
+const toInbox = () => {
+  const depth = window.history.state && window.history.state.depth;
+  if (depth) window.history.go(-depth); else showInbox();
+};
+$("back").onclick = toInbox;
+$("draft-back").onclick = toInbox;
+$("earlier").onclick = () => earlier().catch(err => notice(err.message));
+$("composer").onsubmit = event => { event.preventDefault(); submit(); };
+
+// Holding send queues the message for after the turn (mode "next"), as
+// the Romacs composer's queue does; a tap sends it now.
+let holdTimer = 0, held = false;
+const send = $("send");
+send.addEventListener("pointerdown", () => {
+  held = false;
+  if (!hasDraftContent()) return;
+  send.classList.add("holding");
+  holdTimer = setTimeout(() => {
+    held = true;
+    send.classList.remove("holding");
+    navigator.vibrate?.(15);
+    submit("next");
+  }, 450);
+});
+const release = () => { clearTimeout(holdTimer); send.classList.remove("holding"); };
+for (const type of ["pointerup", "pointerleave", "pointercancel"]) send.addEventListener(type, release);
+send.addEventListener("click", event => { if (held) { event.preventDefault(); held = false; } });
+send.addEventListener("contextmenu", event => event.preventDefault());
+$("message").oninput = () => {
+  if (open) {
+    selectedSkills = retainedSkills(selectedSkills, $("message").value);
+    writeDraft(open.id, $("message").value, selectedSkills);
+  }
+  drawComposer();
+};
+initQuote();
+$("message").onkeydown = event => {
+  if (!event.defaultPrevented && !event.isComposing && event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }
+};
+$("new").onclick = () => newSession();
+$("next").onclick = visitNext;
+$("settled").onclick = toggleSettled;
+$("settle").onclick = settleOpen;
+$("row-sheet-cancel").onclick = () => { $("row-sheet").close(); };
+$("title").onclick = () => openRename(openRow());
+$("rename-title").oninput = () => { $("rename-go").disabled = !$("rename-title").value.trim(); };
+$("rename-form").onsubmit = saveRename;
+$("rename-cancel").onclick = () => { $("rename").close(); renaming = null; };
+for (const sheet of document.querySelectorAll(".sheet")) {
+  sheet.onclick = event => { if (event.target === sheet) sheet.close(); };
+  sheet.onclose = () => {
+    if (sheet.contains($("notice"))) document.body.append($("notice"));
+  };
+}
+linkPickers({model: $("switch-model"), effort: $("switch-effort")});
+$("model").onclick = chooseModel;
+$("switch-form").onsubmit = switchModel;
+$("switch-cancel").onclick = () => { $("switch").close(); };
+function startHere() {
+  const row = openRow();
+  newSession(row && {cwd: row.cwd, provider: row.provider, model: row.model, effort: row.effort});
+}
+$("start-here").onclick = startHere;
+// A question holds the phone's one place to write, until you want the other;
+// it has it back when you turn to it, or when nothing waits.
+$("write").onclick = () => { $("composer").dataset.writing = ""; $("message").focus(); };
+$("pending").addEventListener("focusin", () => { delete $("composer").dataset.writing; });
+$("switch-new").onclick = () => { $("switch").close(); startHere(); };
+
+initLightbox();
+initSearch({field: $("query"), list: $("rows"), paint: paintList,
+  search(text) { query = text.trim(); drawList(); }});
+
+drawList();
+if (window.history.state?.id) follow(window.history.state.id);   // a reload: it fills once connected
+initCommands({rows, visit, isUnread, current: () => open?.id, inbox: toInbox, latest: transcript.toEnd});

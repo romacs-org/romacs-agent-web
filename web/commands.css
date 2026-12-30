@@ -1,0 +1,56 @@
+/* M-x: a floating prompt at the foot of the page, with its matches under it */
+
+#commands {
+  --keyboard: 0px;
+  --foot: max(0.5rem, env(safe-area-inset-bottom));
+  position: fixed; inset: auto 0 calc(var(--keyboard) + var(--foot)); width: calc(100% - 1rem); max-width: var(--column); margin: 0 auto; padding: 0;
+  border: 1px solid var(--accent); border-radius: 0.625rem;
+  background: var(--popup); color: var(--ink);
+}
+#commands::backdrop { background: rgb(0 0 0 / 72%); }
+#commands header { display: flex; align-items: center; gap: 1ch; height: 3rem; padding-left: 0.875rem; }
+#commands label { flex: none; font-weight: 700; color: var(--prompt); }
+#commands input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-size: 1rem; }
+#commands .of { flex: none; min-width: 9ch; text-align: right; font-size: var(--small); color: var(--shadow); font-variant-numeric: tabular-nums; }
+#commands button { flex: none; width: 2.75rem; height: 100%; color: var(--note); font-size: 1.25rem; }
+/* As high whatever it holds: the prompt stays where it is while you type.
+   No higher than the keyboard leaves room for, under the prompt; and it ends within a row, as more follow. */
+#commands ul { --row: 2.75rem; height: min(24.25rem, 50dvh, 100dvh - var(--keyboard) - var(--foot) - 3.75rem); margin: 0 0 0.5rem; padding: 0 0.375rem 1.5rem; overflow-y: auto; list-style: none; scroll-padding-block: 1.75rem; mask-image: linear-gradient(to top, transparent, #000 1.25rem); }
+#commands li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 2ch;
+  height: var(--row); padding: 0.625rem 0.5rem; border-radius: var(--r); line-height: 1.5rem; white-space: nowrap; cursor: pointer;
+}
+#commands li > span { min-width: 8ch; overflow: hidden; text-overflow: ellipsis; }
+#commands li[aria-selected="true"] { background: var(--card-user); }
+#commands li[aria-selected="true"] > span { font-weight: 700; }
+#commands small { display: flex; flex: none; max-width: 60%; font-size: var(--small); color: var(--note); }
+/* The first of each group carries its name, in the room above it. */
+#commands [data-group] { position: relative; margin-top: 1.5rem; }
+#commands [data-group] ~ [data-group] { margin-top: 2rem; }
+#commands [data-group]::before { content: attr(data-group); position: absolute; inset: -1.5rem 0.5rem auto; line-height: 1.5rem; font-size: var(--small); font-weight: 400; color: var(--note); }
+#commands [data-group="Needs you"]::before { color: var(--accent); }
+#commands input:placeholder-shown + .of { visibility: hidden; }
+@media (max-width: 359px) { #commands input:placeholder-shown + .of { display: none; } }
+#commands small span { overflow: hidden; text-overflow: ellipsis; }
+#commands small [data-hue] { color: var(--hue); }
+#commands small :is(b, i) { flex: none; font-style: normal; white-space: pre; }
+#commands small b { font-weight: 400; color: var(--accent); }
+#commands small[data-needs="you"] b { color: var(--needs); }
+#commands small[data-needs="failed"] b { color: var(--failed); }
+#commands p { position: absolute; top: 3.75rem; left: 0.875rem; color: var(--note); }
+
+/* On a phone a session's title has the row's width: where and why stand under it. */
+@media (max-width: 767px) {
+  #commands ul { --row: 3rem; }
+  #commands li:not(.session) { --row: 2.5rem; align-items: center; }
+  #commands .session { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; padding-block: 0; line-height: 1.375rem; }
+  #commands .session small { max-width: none; line-height: 1.125rem; }
+}
+@media (min-width: 768px) {
+  #commands small span { max-width: 24.25ch; }
+  #commands { inset: 16dvh 0 auto; }
+  #commands header { height: 2.5rem; }
+  #commands input { font-size: 0.9375rem; }
+  #commands ul { --row: 2rem; }
+  #commands li { padding-block: 0.25rem; }
+}

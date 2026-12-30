@@ -1,0 +1,33 @@
+#!/bin/sh
+# Lint and the fast tests, side by side: what hooks/pre-commit runs.
+# ./check browser adds the Chromium tests (tests/browser/README.md).
+cd "$(dirname "$0")" || exit
+out=$(mktemp -d) || exit
+trap 'rm -rf "$out"' EXIT
+running='' status=0
+
+step() {
+  name=$1; shift
+  "$@" >"$out/$name" 2>&1 &
+  running="$running $name:$!"
+}
+
+finish() {
+  for each in $running; do
+    wait "${each#*:}" || { status=1; echo "== ${each%:*} failed"; cat "$out/${each%:*}"; }
+  done
+  running=''
+}
+
+step eslint npx --yes eslint@9.39.5 .
+step ruff uvx ruff@0.14.0 check --select E,F,B,BLE --line-length 120 .
+step python python3 -m unittest discover -s tests
+step unit node --test tests/*.test.mjs
+finish
+if [ "$1" = browser ]; then   # alone, as a page starts too slowly on a busy machine
+  step browser node --test --test-concurrency=2 tests/browser/*.test.mjs
+  finish
+fi
+
+[ $status = 0 ] && echo "All checks passed."
+exit $status

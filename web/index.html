@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0c0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Romacs">
+<title>Romacs</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg?v=romacs" sizes="any" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=romacs">
+<link rel="preload" href="/iosevka-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/inbox.css">
+<link rel="stylesheet" href="/thread.css">
+<link rel="stylesheet" href="/commands.css">
+<link rel="stylesheet" href="/media.css">
+<link rel="stylesheet" href="/completion.css">
+<link rel="modulepreload" href="/activity.js">
+<link rel="modulepreload" href="/attachments.js">
+<link rel="modulepreload" href="/cache.js">
+<link rel="modulepreload" href="/chat.js">
+<link rel="modulepreload" href="/clipboard.js">
+<link rel="modulepreload" href="/commands.js">
+<link rel="modulepreload" href="/completion.js">
+<link rel="modulepreload" href="/dom.js">
+<link rel="modulepreload" href="/draft.js">
+<link rel="modulepreload" href="/drafts.js">
+<link rel="modulepreload" href="/entry.js">
+<link rel="modulepreload" href="/feed.js">
+<link rel="modulepreload" href="/hues.js">
+<link rel="modulepreload" href="/images.js">
+<link rel="modulepreload" href="/inbox.js">
+<link rel="modulepreload" href="/list.js">
+<link rel="modulepreload" href="/markdown.js">
+<link rel="modulepreload" href="/media.js">
+<link rel="modulepreload" href="/messages.js">
+<link rel="modulepreload" href="/models.js">
+<link rel="modulepreload" href="/notice.js">
+<link rel="modulepreload" href="/output.js">
+<link rel="modulepreload" href="/pending.js">
+<link rel="modulepreload" href="/pieces.js">
+<link rel="modulepreload" href="/pins.js">
+<link rel="modulepreload" href="/protocol.js">
+<link rel="modulepreload" href="/quote.js">
+<link rel="modulepreload" href="/rows.js">
+<link rel="modulepreload" href="/search.js">
+<link rel="modulepreload" href="/seen.js">
+<link rel="modulepreload" href="/session.js">
+<link rel="modulepreload" href="/swipe.js">
+<link rel="modulepreload" href="/text-width.js">
+<link rel="modulepreload" href="/transcript.js">
+<link rel="modulepreload" href="/warm.js">
+<link rel="modulepreload" href="/workers.js">
+<link rel="modulepreload" href="/workflows.js">
+<body data-view="list">
+<script>if (history.state?.id) document.body.dataset.view = "thread";</script>
+<svg hidden>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 20h9M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 12h6m-6 4h4"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path d="M4 6v12M9 8h11M9 12h11M9 16h7"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 5"/></symbol>
+  <symbol id="i-between" viewBox="0 0 24 24"><path d="M20 8H4m4-4L4 8l4 4M4 16h16m-4-4 4 4-4 4"/></symbol>
+</svg>
+
+<aside id="list" class="sidebar">
+  <header class="header-line sidebar-head">
+    <img class="brand-mark" src="/icon.svg" alt="">
+    <h2 id="list-label" class="buffer-name">Inbox</h2>
+    <span id="needs" class="needs-count"></span>
+    <span class="grow"></span>
+    <button type="button" id="settled" class="btn quiet" hidden></button>
+  </header>
+  <form id="search" class="search">
+    <svg><use href="#i-search"/></svg>
+    <input id="query" type="search" maxlength="160" aria-label="Search sessions" placeholder="Search" enterkeyhint="search" aria-keyshortcuts="/ Control+S">
+    <label for="query" title="Search (/ or Ctrl+S)">/</label>
+  </form>
+  <div id="project-bar" class="project-bar" role="group" aria-label="Filters" hidden></div>
+  <div id="list-status" role="status"></div>
+  <nav id="rows" aria-label="Sessions"><p class="ghosts"><span class="visually-hidden">Loading sessions…</span></p></nav>
+  <footer class="keys">
+    <button type="button" id="new" title="New session"><svg class="key"><use href="#i-new"/></svg>New session</button>
+    <button type="button" class="mx" title="Commands (Alt+X)" aria-haspopup="dialog"><kbd>M-x</kbd>commands</button>
+  </footer>
+</aside>
+
+<main id="thread">
+  <header class="header-line bar">
+    <button id="back" class="icon back" aria-label="Back to the inbox"><svg><use href="#i-back"/></svg></button>
+    <div class="heading">
+      <h1><button id="title" type="button" class="title-edit" title="Click to rename"></button></h1>
+      <p id="meta"></p>
+    </div>
+    <button type="button" id="narrow" class="narrow" aria-pressed="false" title="Narrow to messages between agents" hidden><svg aria-hidden="true"><use href="#i-between"/></svg><span id="narrow-count"></span><span class="visually-hidden">messages between agents</span></button>
+    <button type="button" id="next" class="next" hidden>Next<span id="next-count" class="needs"></span></button>
+  </header>
+  <div id="narrowed" class="narrowed-line" hidden><span id="narrowed-count"></span><button type="button" id="widen" class="link">Widen</button></div>
+  <div id="thread-status" role="status"></div>
+  <div id="scroller" class="scroller">
+    <div class="column">
+      <button id="earlier" class="earlier" hidden>↑ Earlier turns</button>
+      <div id="events" class="log"></div>
+      <p id="now" class="now" hidden></p>
+    </div>
+  </div>
+  <form id="composer" class="composer">
+    <button type="button" id="latest" class="latest-btn" aria-label="Jump to latest" hidden><svg aria-hidden="true"><use href="#i-down"/></svg><span class="news">New</span></button>
+    <button type="button" id="quote" class="quote-btn" hidden><svg aria-hidden="true"><use href="#i-quote"/></svg>Quote</button>
+    <div class="composer-stack">
+      <div id="activity" class="activity"></div>
+      <div id="pending"></div>
+      <div id="queue"></div>
+    </div>
+    <p id="ended" class="ended" hidden><span>Ended: may need resuming in Romacs</span><button type="button" id="start-here" class="btn quiet" title="New session in the same project">New session</button></p>
+    <div class="composer-card">
+        <div class="hud">
+          <button type="button" id="write" class="write"><span class="caret-mark" aria-hidden="true">❯</span>Message instead…</button>
+          <button type="button" id="model" class="chip" aria-label="Model"></button>
+          <span class="grow"></span>
+          <input id="attach-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/mp4,video/mp4,video/webm,.wav,.m4a,.ogg" multiple hidden>
+          <button type="button" id="settle" class="hud-tool" hidden><svg><use href="#i-check"/></svg></button>
+          <button type="button" id="attach" class="hud-tool" aria-label="Attach media" title="Attach media"><svg><use href="#i-image"/></svg></button>
+          <button type="button" class="hud-tool paste" aria-label="Paste text" title="Paste text"><svg><use href="#i-paste"/></svg></button>
+          <button type="button" class="hud-tool mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog"><kbd>M-x</kbd></button>
+        </div>
+        <div id="attachments" class="attach-tray"></div>
+        <div class="prompt-row">
+          <span class="caret-mark" aria-hidden="true">❯</span>
+          <textarea id="message" class="prompt" rows="1" maxlength="100000" aria-label="Message" placeholder="Message…" enterkeyhint="enter"></textarea>
+          <button id="send" class="send" data-mode="send" aria-label="Send" title="Send · hold to queue"><svg class="i-send"><use href="#i-up"/></svg><svg class="i-stop"><use href="#i-stop"/></svg></button>
+        </div>
+      </div>
+  </form>
+</main>
+
+<main id="draft">
+  <header class="header-line bar">
+    <button id="draft-back" class="icon back" aria-label="Back to the inbox"><svg><use href="#i-back"/></svg></button>
+    <div class="heading"><h1 class="bar-title">New session</h1></div>
+  </header>
+  <div class="draft-center">
+    <img class="brand-mark draft-mark" src="/icon.svg" alt="">
+    <h2 class="draft-hero">Start in <span class="nowrap"><button type="button" id="draft-project" class="btn quiet draft-project">a project</button></span></h2>
+  </div>
+  <form id="draft-composer" class="composer">
+    <div class="composer-card">
+        <div class="hud">
+          <button type="button" id="draft-model" class="chip" aria-label="Model"></button>
+          <span class="grow"></span>
+          <input id="draft-attach-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/mp4,video/mp4,video/webm,.wav,.m4a,.ogg" multiple hidden>
+          <button type="button" id="draft-attach" class="hud-tool" aria-label="Attach media" title="Attach media"><svg><use href="#i-image"/></svg></button>
+          <button type="button" class="hud-tool paste" aria-label="Paste text" title="Paste text"><svg><use href="#i-paste"/></svg></button>
+          <button type="button" class="hud-tool mx" title="Commands (Alt+X)" aria-label="Commands" aria-haspopup="dialog"><kbd>M-x</kbd></button>
+        </div>
+        <div id="draft-attachments" class="attach-tray"></div>
+        <div class="prompt-row">
+          <span class="caret-mark" aria-hidden="true">❯</span>
+          <textarea id="draft-message" class="prompt" rows="1" maxlength="100000" aria-label="First message" placeholder="What should it do?" enterkeyhint="enter"></textarea>
+          <button id="draft-send" class="send" aria-label="Start"><svg class="i-send"><use href="#i-up"/></svg></button>
+        </div>
+      </div>
+  </form>
+</main>
+
+<section class="empty-main">
+  <img class="brand-mark big" src="/icon.svg" alt="">
+  <p>Nothing open.</p>
+  <p class="empty-hint"><kbd>/</kbd> search <kbd>M-x</kbd> commands and sessions</p>
+</section>
+
+<dialog id="projects" class="sheet" aria-label="Choose project">
+  <div class="sheet-card picker">
+    <input id="project-query" type="search" aria-label="Search projects" placeholder="Search projects…" enterkeyhint="search">
+    <div id="project-list" class="picker-list"></div>
+  </div>
+</dialog>
+
+<dialog id="draft-models" class="sheet" aria-label="Choose model">
+  <form id="draft-models-form" class="sheet-card">
+    <h2>Model</h2>
+    <div class="pickers">
+      <div><label for="draft-provider">Harness</label><select id="draft-provider"></select></div>
+      <div><label for="draft-model-id">Model</label><select id="draft-model-id"></select></div>
+      <div><label for="draft-effort">Effort</label><select id="draft-effort"></select></div>
+    </div>
+    <div class="sheet-actions">
+      <button type="button" id="draft-models-cancel" class="btn">Cancel</button>
+      <button class="btn primary">Done</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="switch" class="sheet" aria-label="Change model">
+  <form id="switch-form" class="sheet-card">
+    <header class="model-heading">
+      <h2>Next turn</h2>
+      <span id="switch-provider"></span>
+    </header>
+    <div class="pickers">
+      <div><label for="switch-model">Model</label><select id="switch-model"></select></div>
+      <div><label for="switch-effort">Effort</label><select id="switch-effort"></select></div>
+    </div>
+    <div class="sheet-actions">
+      <button type="button" id="switch-cancel" class="btn">Cancel</button>
+      <button id="switch-go" class="btn primary">Apply</button>
+    </div>
+    <button type="button" id="switch-new">New session with another harness →</button>
+  </form>
+</dialog>
+
+<dialog id="rename" class="sheet" aria-label="Rename session">
+  <form id="rename-form" class="sheet-card">
+    <h2>Rename session</h2>
+    <input id="rename-title" type="text" maxlength="120" aria-label="Session title" placeholder="Session title">
+    <div class="sheet-actions">
+      <button type="button" id="rename-cancel" class="btn">Cancel</button>
+      <button id="rename-go" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="row-sheet" class="sheet" aria-label="Session actions">
+  <div class="sheet-card">
+    <h2 id="row-sheet-title"></h2>
+    <p id="row-sheet-note" class="sheet-note" hidden></p>
+    <div class="sheet-actions">
+      <button type="button" id="row-sheet-cancel" class="btn">Cancel</button>
+      <span class="grow"></span>
+      <span id="row-sheet-actions" class="sheet-choices"></span>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="lightbox" class="sheet lightbox" aria-label="Image viewer">
+  <div class="lightbox-frame">
+    <button type="button" id="lightbox-close" class="lightbox-close" aria-label="Close image">×</button>
+    <img id="lightbox-img" alt="">
+    <p id="lightbox-caption" class="lightbox-caption" hidden></p>
+  </div>
+</dialog>
+
+<dialog id="commands" aria-label="Commands and sessions">
+  <header>
+    <label for="command-query">M-x</label>
+    <input id="command-query" role="combobox" aria-expanded="true" aria-controls="completions" placeholder="Command or session" autocomplete="off" autofocus>
+    <span class="of" aria-hidden="true"></span>
+    <button type="button" aria-label="Close commands">×</button>
+  </header>
+  <ul id="completions" role="listbox" aria-label="Matches"></ul>
+  <p role="status" hidden>No matches</p>
+</dialog>
+
+<p id="connection" role="status"></p>
+<p id="notice" role="status"></p>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
