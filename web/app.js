@@ -812,6 +812,7 @@ document.addEventListener("visibilitychange", () => {
   if (feed.status === "error") feed.watch();
 });
 addEventListener("online", () => client.wake());
+addEventListener("pageshow", event => { if (event.persisted) client.wake(); });
 let today = new Date().getDate();
 setInterval(() => {
   if (document.hidden) return;

@@ -1,9 +1,12 @@
-// The Romacs agents protocol (romacs-agents/1) over the relay's WebSocket.
+// The Romacs agents protocol (romacs-agents/1) over the server's WebSocket.
 // One connection: JSON-RPC requests answered by id, notifications handed to
-// `onNotify`.  A dropped connection reconnects with backoff and says hello
-// again; `onWelcome` runs after each hello so the app re-subscribes.
+// `onNotify`.  A dropped or stalled connection reconnects with backoff and
+// says hello again; `onWelcome` runs after each hello so the app re-subscribes.
 
 export const uuid = () => crypto.randomUUID();
+
+const CONNECT_TIMEOUT = 10000;
+const WAKE_PING_TIMEOUT = 5000;
 
 function clientInstance() {
   const id = uuid();
@@ -28,32 +31,59 @@ class RpcError extends Error {
 }
 
 export function connect({onWelcome, onNotify, onState}) {
-  let socket = null, next = 0, delay = 500, closed = false, retry = null;
+  let current = null, next = 0, delay = 500, closed = false, retry = null;
   const waiting = new Map();
 
+  function rejectWaiting() {
+    for (const {reject, timer} of waiting.values()) {
+      clearTimeout(timer);
+      reject(new RpcError({message: "disconnected", data: {kind: "disconnected"}}));
+    }
+    waiting.clear();
+  }
+
+  function clearConnectTimer(attempt) {
+    if (!attempt?.timer) return;
+    clearTimeout(attempt.timer);
+    attempt.timer = null;
+  }
+
   function open() {
+    clearTimeout(retry);
+    retry = null;
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    const mine = socket = new WebSocket(`${scheme}//${location.host}/agents`);
+    const socket = new WebSocket(`${scheme}//${location.host}/agents`);
+    const attempt = current = {socket, timer: null, ready: false, probing: null};
     let failed = false;
     onState("connecting");
+    // Bound both the WebSocket handshake and the initial agents/hello reply so
+    // a stalled mobile radio or DERP switch never hangs on "Connecting…".
+    attempt.timer = setTimeout(() => {
+      if (current === attempt && !attempt.ready) drop();
+    }, CONNECT_TIMEOUT);
     socket.onopen = async () => {
+      if (current !== attempt) return;
       try {
         const welcome = await request("agents/hello", {
           protocol: "romacs-agents", version: [1, 1],
           client: {name: "romacs-web", version: "1", instance}, capabilities: ["complete"],
         });
-        if (mine !== socket) return;
+        if (current !== attempt) return;
+        clearConnectTimer(attempt);
+        attempt.ready = true;
         delay = 500;
         onState("open");
         onWelcome(welcome);
       } catch (err) {
-        if (mine !== socket) return;  // Dropped: its successor has begun.
+        if (current !== attempt) return;  // Dropped: its successor has begun.
+        clearConnectTimer(attempt);
         failed = true;
         onState("failed", err);
         socket.close();
       }
     };
     socket.onmessage = ({data}) => {
+      if (current !== attempt) return;
       const message = JSON.parse(data);
       if (message.id != null && waiting.has(message.id)) {
         const {resolve, reject, timer} = waiting.get(message.id);
@@ -66,11 +96,9 @@ export function connect({onWelcome, onNotify, onState}) {
       }
     };
     socket.onclose = () => {
-      for (const {reject, timer} of waiting.values()) {
-        clearTimeout(timer);
-        reject(new RpcError({message: "disconnected", data: {kind: "disconnected"}}));
-      }
-      waiting.clear();
+      if (current !== attempt) return;
+      clearConnectTimer(attempt);
+      rejectWaiting();
       if (closed) return;
       if (!failed) onState("closed");
       retry = setTimeout(open, delay);
@@ -79,6 +107,7 @@ export function connect({onWelcome, onNotify, onState}) {
   }
 
   function request(method, params, timeoutMs) {
+    const socket = current?.socket;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(new RpcError({message: "not connected", data: {kind: "disconnected"}}));
     }
@@ -112,33 +141,51 @@ export function connect({onWelcome, onNotify, onState}) {
     return {...first, more: null};
   }
 
-  // Reconnect at once, as when the page comes back to the foreground.  A
-  // phone's sleep can leave a socket that says it is open and hears nothing:
-  // the service refuses `agents/ping' at once, and any answer shows it lives.
-  // A busy host can take many seconds over it.
+  // Reconnect at once, as when the page comes back to the foreground or the
+  // network changes.  Replace sockets wedged in CONNECTING/CLOSING immediately;
+  // probe an OPEN socket with agents/ping and replace it if silent.
   async function wake() {
-    if (socket.readyState === WebSocket.CLOSED) return reopen();
-    if (socket.readyState !== WebSocket.OPEN) return;
-    const asked = socket;
-    const err = await request("agents/ping", {}, 20000).catch(failure => failure);
-    if (err?.kind === "timeout" && asked === socket) drop();
+    if (closed) return;
+    if (!current || current.socket.readyState === WebSocket.CLOSED) return reopen();
+    if (current.socket.readyState !== WebSocket.OPEN) return drop();
+    const asked = current;
+    if (!asked.probing) {
+      asked.probing = request("agents/ping", {}, WAKE_PING_TIMEOUT)
+        .catch(failure => failure)
+        .finally(() => { asked.probing = null; });
+    }
+    const err = await asked.probing;
+    if (err?.kind === "timeout" && asked === current) drop();
   }
 
   function reopen() {
     clearTimeout(retry);
+    retry = null;
     delay = 500;
     open();
   }
 
   // A dead socket's own close can take as long to come as its answer.
   function drop() {
-    const {onclose} = socket;
-    socket.onopen = socket.onmessage = socket.onclose = null;
-    socket.close();
-    onclose();
+    const stale = current;
+    if (stale) {
+      clearConnectTimer(stale);
+      stale.socket.onopen = stale.socket.onmessage = stale.socket.onclose = null;
+      stale.socket.close();
+    }
+    rejectWaiting();
+    if (!closed) onState("closed");
     reopen();
   }
 
   open();
-  return {request, command, paged, wake, close() { closed = true; socket.close(); }};
+  return {
+    request, command, paged, wake,
+    close() {
+      closed = true;
+      clearTimeout(retry);
+      clearConnectTimer(current);
+      current?.socket.close();
+    },
+  };
 }

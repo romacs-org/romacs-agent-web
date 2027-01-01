@@ -7,7 +7,10 @@ test("session pages retain queue and answering entries alongside pending request
   const requests = [];
   let socket;
   globalThis.WebSocket = class {
+    static CONNECTING = 0;
     static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
     constructor() { socket = this; this.readyState = 1; }
     send(data) {
       const {id, method, params} = JSON.parse(data);
@@ -19,6 +22,7 @@ test("session pages retain queue and answering entries alongside pending request
       }[method];
       queueMicrotask(() => this.onmessage({data: JSON.stringify({id, result})}));
     }
+    close() { this.onclose?.(); }
   };
   const {connect} = await import("../web/protocol.js");
   const client = connect({onState() {}, onWelcome() {}});
@@ -26,6 +30,7 @@ test("session pages retain queue and answering entries alongside pending request
   const result = await client.paged("agents/session.open", {id: "s"}, ["pending", "queue", "answering"]);
   assert.deepEqual(requests.slice(1), [["agents/session.open", {id: "s"}], ["agents/page", {more: "next"}]]);
   assert.deepEqual(result, {revision: 0, pending: ["p"], queue: ["first", "second"], answering: [{id: "p"}], more: null});
+  client.close();
 });
 
 test("blocked site storage still allows startup and in-memory pins", async () => {
@@ -41,11 +46,14 @@ test("completion deadlines expire independently and release timers on reply and 
   let socket;
   globalThis.location = {protocol: "https:", host: "localhost"};
   globalThis.WebSocket = class {
+    static CONNECTING = 0;
     static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
     constructor() { socket = this; this.readyState = 1; }
     send(data) { this.last = JSON.parse(data); }
     reply(id, result) { this.onmessage({data: JSON.stringify({id, result})}); }
-    close() { this.onclose(); }
+    close() { this.onclose?.(); }
   };
   const {connect} = await import("../web/protocol.js");
   const client = connect({onState() {}, onWelcome() {}});
@@ -70,14 +78,16 @@ test("completion deadlines expire independently and release timers on reply and 
   const disconnected = assert.rejects(complete(), {kind: "disconnected"});
   client.close();
   await disconnected;
-  assert.equal(clear.mock.callCount(), 2);
+  assert.equal(clear.mock.callCount(), 3);
 });
 
 test("waking replaces a socket that says it is open but no longer answers", async t => {
   const sockets = [], states = [];
   globalThis.location = {protocol: "https:", host: "localhost"};
   globalThis.WebSocket = class {
+    static CONNECTING = 0;
     static OPEN = 1;
+    static CLOSING = 2;
     static CLOSED = 3;
     constructor() { sockets.push(this); this.readyState = 1; }
     send(data) { this.last = JSON.parse(data); }
@@ -87,6 +97,9 @@ test("waking replaces a socket that says it is open but no longer answers", asyn
   const {connect} = await import("../web/protocol.js");
   t.mock.timers.enable({apis: ["setTimeout"]});
   const client = connect({onState: state => states.push(state), onWelcome() {}});
+  const hello = sockets[0].onopen();
+  sockets[0].onmessage({data: JSON.stringify({id: sockets[0].last.id, result: {version: [1, 1]}})});
+  await hello;
 
   const answered = client.wake();
   assert.equal(sockets[0].last.method, "agents/ping");
@@ -96,20 +109,71 @@ test("waking replaces a socket that says it is open but no longer answers", asyn
 
   const lost = assert.rejects(client.request("agents/send", {}), {kind: "disconnected"});
   const silent = client.wake();
-  t.mock.timers.tick(20000);
+  t.mock.timers.tick(5000);
   await silent;
   await lost;
   assert.ok(sockets[0].closed);
+  assert.deepEqual(states, ["connecting", "open", "closed", "connecting"]);
+  client.close();
+});
+
+test("waking replaces a socket wedged in CONNECTING or CLOSING immediately", async t => {
+  const sockets = [], states = [];
+  globalThis.location = {protocol: "https:", host: "localhost"};
+  globalThis.WebSocket = class {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    constructor() { sockets.push(this); this.readyState = 0; }
+    send() {}
+    close() { this.closed = true; }
+  };
+  const {connect} = await import("../web/protocol.js");
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const client = connect({onState: state => states.push(state), onWelcome() {}});
+  await client.wake();
+  assert.equal(sockets.length, 2);
+  assert.ok(sockets[0].closed && !sockets[1].closed);
   assert.deepEqual(states, ["connecting", "closed", "connecting"]);
-  t.mock.timers.tick(20000);
-  assert.equal(sockets.length, 2, "one reconnection, not one more from the retry timer");
+
+  sockets[1].readyState = 2;
+  await client.wake();
+  assert.equal(sockets.length, 3);
+  assert.ok(sockets[1].closed && !sockets[2].closed);
+  client.close();
+});
+
+test("stalled connect or hello times out and reconnects automatically", async t => {
+  const sockets = [], states = [];
+  globalThis.location = {protocol: "https:", host: "localhost"};
+  globalThis.WebSocket = class {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    constructor() { sockets.push(this); this.readyState = 0; }
+    send() {}
+    close() { this.closed = true; }
+  };
+  const {connect} = await import("../web/protocol.js");
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const client = connect({onState: state => states.push(state), onWelcome() {}});
+  t.mock.timers.tick(10000);
+  assert.equal(sockets.length, 2);
+  assert.ok(sockets[0].closed && !sockets[1].closed);
+  assert.deepEqual(states, ["connecting", "closed", "connecting"]);
+  client.close();
 });
 
 test("a hello left waiting on a dropped socket leaves its successor alone", async t => {
   const sockets = [], states = [];
   globalThis.location = {protocol: "https:", host: "localhost"};
   globalThis.WebSocket = class {
+    static CONNECTING = 0;
     static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
     constructor() { sockets.push(this); this.readyState = 1; }
     send() {}
     close() { this.closed = true; }
@@ -119,10 +183,11 @@ test("a hello left waiting on a dropped socket leaves its successor alone", asyn
   const client = connect({onState: state => states.push(state), onWelcome() {}});
   const hello = sockets[0].onopen();
   const silent = client.wake();
-  t.mock.timers.tick(20000);
+  t.mock.timers.tick(5000);
   await silent;
   await hello;
   assert.equal(sockets.length, 2);
   assert.ok(sockets[0].closed && !sockets[1].closed);
   assert.deepEqual(states, ["connecting", "closed", "connecting"]);
+  client.close();
 });

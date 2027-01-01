@@ -1,16 +1,18 @@
 [Unit]
-Description=Romacs phone client, served to Tailscale Serve
-Wants=romacs-relay.service
-After=romacs-relay.service
+Description=Romacs phone client and direct agents bridge, served to Tailscale Serve
 StartLimitIntervalSec=0
 [Service]
 Environment=ROMACS_WEB_ROOT=%h/.local/share/romacs-agent-web
 EnvironmentFile=-%E/romacs/web.env
-ExecStart=/usr/bin/python3 -B ${ROMACS_WEB_ROOT}/server.py
+ExecStart=/usr/bin/env -- ${ROMACS_WEB_ROOT}/target/release/romacs-server
 RuntimeDirectory=romacs-tailnet
 RuntimeDirectoryMode=0700
 UMask=0077
+CPUWeight=1000
+IOWeight=1000
+MemoryLow=64M
+MemorySwapMax=0
 Restart=always
-RestartSec=5
+RestartSec=2
 [Install]
 WantedBy=default.target

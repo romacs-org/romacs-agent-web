@@ -2,6 +2,14 @@
 # Lint and the fast tests, side by side: what hooks/pre-commit runs.
 # ./check browser adds the Chromium tests (tests/browser/README.md).
 cd "$(dirname "$0")" || exit
+if ! command -v cargo >/dev/null 2>&1 && [ -r "$HOME/.config/environment.d/40-romacs-pins.conf" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$HOME/.config/environment.d/40-romacs-pins.conf"
+  set +a
+  [ -d "${ROMACS_TOOLCHAIN_BIN:-}" ] && PATH="$ROMACS_TOOLCHAIN_BIN:$PATH"
+fi
+
 out=$(mktemp -d) || exit
 trap 'rm -rf "$out"' EXIT
 running='' status=0
@@ -20,8 +28,7 @@ finish() {
 }
 
 step eslint npx --yes eslint@9.39.5 .
-step ruff uvx ruff@0.14.0 check --select E,F,B,BLE --line-length 120 .
-step python python3 -m unittest discover -s tests
+step rust sh -c 'cargo clippy --all-targets -- -D warnings && cargo test'
 step unit node --test tests/*.test.mjs
 finish
 if [ "$1" = browser ]; then   # alone, as a page starts too slowly on a busy machine

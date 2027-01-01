@@ -2,36 +2,32 @@
 
 ## Setup
 
-Use Python 3.10+, systemd user services and Tailscale Serve on an untagged
-device. The user service needs `tailscale` on PATH. The HTTP server uses
-the device owner's login from `tailscale status --json` and caches it
-until restart. Use that same login in
-`${XDG_CONFIG_HOME:-$HOME/.config}/romacs/relay.json` as
-`{"allow":["LOGIN"]}`. The relay checks this separately for WebSockets.
-Adding another login there does not grant access to the web UI.
+Build the Rust server with `cargo build --release --locked`, and use systemd
+user services and Tailscale Serve on an untagged device. The user service
+needs `tailscale` on PATH. The HTTP server resolves the device owner's login
+from `tailscale status --json` and caches it until restart. Put that same
+login in `${XDG_CONFIG_HOME:-$HOME/.config}/romacs/relay.json` as
+`{"allow":["LOGIN"]}`, which `/agents` checks on each WebSocket upgrade
+(alongside `Origin` matching `X-Forwarded-Host`). Adding another login there
+does not grant access to the web UI.
 
-The Romacs installer links `~/.local/bin/romacs-relay` when included
-in the distribution. If missing, build the matching source with
-`cargo build --release --locked -p romacs-relay` and symlink the
-release binary to that path. Avoid replacing installer-managed links.
-
-The user units default to a checkout at `~/.local/share/romacs-agent-web`
-and a relay at `~/.local/bin/romacs-relay`. To use other locations, put
-either or both lines below in `${XDG_CONFIG_HOME:-$HOME/.config}/romacs/web.env`.
-Use absolute paths. systemd reads this file without shell expansion.
+The user unit defaults to a checkout at `~/.local/share/romacs-agent-web`.
+To use another location, put `ROMACS_WEB_ROOT` (and optionally
+`ROMACS_AGENT_SERVICE` if `service-relay.sock` is non-standard) in
+`${XDG_CONFIG_HOME:-$HOME/.config}/romacs/web.env`. Use absolute paths;
+systemd reads this file without shell expansion.
 
 ```ini
 ROMACS_WEB_ROOT=/srv/romacs-web
-ROMACS_RELAY=/opt/romacs/bin/romacs-relay
 ```
 
 Keep the file outside the checkout. After changing it, run
-`systemctl --user restart romacs-relay.service romacs-tailnet.service`.
-If you move the checkout, link the units again from the new location.
+`systemctl --user restart romacs-tailnet.service`.
+If you move the checkout, link the unit again from the new location.
 
 Start the agents service in Romacs with `M-x romacs-agent-service-start`.
-For automatic startup on the host running the relay, add this to its
-`init.el` if Romacs does not already start the service.
+For automatic startup on the host, add this to its `init.el` if Romacs does
+not already start the service.
 
 ```elisp
 (use-package romacs-agent-service
@@ -45,7 +41,8 @@ the Romacs agent protocol guide. Check `tailscale serve status` before
 assigning port 443. Run these commands from the checkout.
 
 ```sh
-systemctl --user enable --now "$PWD/romacs-relay.service" "$PWD/romacs-tailnet.service"
+cargo build --release --locked
+systemctl --user enable --now "$PWD/romacs-tailnet.service"
 sudo tailscale serve --bg --https=443 "unix:${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/romacs-tailnet/http.sock"
 ```
 
@@ -60,31 +57,36 @@ your Tailscale network and speaks the
 (`romacs-agents/1`) directly.
 
 ```
-phone ──https──▶ tailscale serve ──▶ server.py ──/agents──▶ romacs-relay ──▶ Romacs agents service
-                                        └── static files (web/)
+phone ──https──▶ tailscale serve ──▶ romacs-server (Rust) ──/agents──▶ Romacs agents service
+                                        └── static files (web/), /media, /upload, /workflows
 ```
 
-The server uses the Python standard library. The browser loads ES modules
-directly from `web/`. There is no build step. `index.html` lists every
-module for preloading, so add new ones there.
+The server is an async Rust binary (`tokio` + `hyper` HTTP/1.1 Keep-Alive)
+that connects directly to Romacs's `service-relay.sock` with full-duplex
+WebSocket framing, `permessage-deflate` compression and Ping/Pong keepalives.
+The browser loads ES modules directly from `web/`. There is no frontend build
+step. `index.html` lists every module for preloading, so add new ones there.
 
-Little is sent. Text files are compressed. The page names its scripts, styles
-and fonts by release (`/v/…/app.js`), a hash of the files as they are, so a
-browser keeps them until one changes and a reload fetches the page alone.
-Files in `web/` name each other by relative paths for this to work. The relay
-sends plain WebSocket frames, and `server.py` compresses them for the browser:
-a list of thousands of sessions takes a tenth of its size. Changes to
-`web/` show on a reload, those to Python once `romacs-tailnet.service` restarts.
+Little is sent. Text files are pre-compressed and cached in memory per
+release. The page names its scripts, styles and fonts by release
+(`/v/…/app.js`), a hash of the files as they are, so a browser keeps them
+until one changes and a reload fetches the page alone. Files in `web/` name
+each other by relative paths for this to work. `romacs-server` compresses
+WebSocket frames for browsers that offer `permessage-deflate`: a list of
+thousands of sessions takes a tenth of its size. Changes to `web/` show on a
+reload, those to Rust once rebuilt and `romacs-tailnet.service` restarts.
 
 Each font face is two files: the characters nearly every page shows, and
 the rest, fetched once needed. To show another character of the second kind on
 every page, cut both again with fontTools' `pyftsubset` from Iosevka and give
 `style.css` the same `unicode-range`.
 
-- `server.py` listens on `$XDG_RUNTIME_DIR/romacs-tailnet/http.sock`,
-  serves the client and pipes WebSocket traffic to `romacs-relay`.
-  `deflate.py` compresses that traffic. `media.py` handles local files and
-  byte ranges. `workflows.py` reads workflow journals.
+- `src/` builds `romacs-server`, which listens on
+  `$XDG_RUNTIME_DIR/romacs-tailnet/http.sock` (backlog 4096, `0600`),
+  serves cached static assets (`static_files.rs`), streams media and uploads
+  (`media.rs`), reads workflow journals (`workflows.rs`), and bridges `/agents`
+  WebSockets with `permessage-deflate` (`ws_codec.rs`, `agents.rs`) directly
+  to Romacs's `service-relay.sock`.
 - `app.js` connects navigation and user actions to the service.
   `protocol.js` handles transport. `session.js` merges paged history,
   live events and the worker roster for the open conversation.
@@ -224,8 +226,8 @@ Claude's journal format. It leaves the board and editor state alone.
 
 ## Checks
 
-From the checkout, use Python 3.10+, a recent Node.js (22.12+) with `npx`,
-and `uvx`. The first run downloads ESLint and Ruff, at the versions `check` names.
+From the checkout, use Rust (Cargo + Clippy) and a recent Node.js (22.12+)
+with `npx`. The first run downloads ESLint at the version `check` names.
 
 ```sh
 git config core.hooksPath hooks   # once: run the checks before each commit
